@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEvalStore } from "@/lib/eval-store";
 import { CONSISTENCY_TARGET } from "@/lib/eval-seed";
-import type { DivergenceReason, EvalConclusion } from "@/lib/eval-types";
+import { DIMENSION_META, type DivergenceReason, type EvalConclusion } from "@/lib/eval-types";
 
 export const Route = createFileRoute("/divergence")({
   head: () => ({
@@ -116,8 +116,19 @@ function DivergencePage() {
                       <div className="mt-1 font-mono text-sm font-semibold text-foreground">
                         {item.machineTotal} 分 · {item.machineConclusion}
                       </div>
-                      <p className="mt-1 text-muted-foreground">
-                        {item.machineFailReason || "机评判定通过"}
+                      <div className="mt-3 grid grid-cols-1 gap-2 border-t border-border pt-3 sm:grid-cols-2">
+                        {DIMENSION_META.map((dimension) => (
+                          <div key={dimension.key} className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">{dimension.label}</span>
+                            <span className="shrink-0 font-mono font-semibold text-foreground">
+                              {item.machineScores[dimension.key]} / 5
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-3 whitespace-pre-wrap break-words text-muted-foreground">
+                        <span className="font-medium text-foreground">机评不通过理由：</span>
+                        {item.machineFailReason || "待复核表未填写"}
                       </p>
                     </div>
                   </div>

@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import {
   CheckCircle2,
   XCircle,
-  AlertTriangle,
   ChevronDown,
   ChevronUp,
   Mic,
@@ -42,7 +41,6 @@ import {
   EXECUTION_META,
   calcWeightedScore,
   hasDivergence,
-  type DivergenceReason,
   type EvalConclusion,
   type FiveDimScores,
   type ExecutionScores,
@@ -87,8 +85,7 @@ function ReviewWorkbenchPage() {
   const [missingType, setMissingType] = useState<MissingContentType>("缺硬件资料/APP用户手册");
   const [failReason, setFailReason] = useState("");
 
-  // Post-review comparison & case curation state
-  const [divReason, setDivReason] = useState<DivergenceReason>("机评误判");
+  // Post-review case curation state
   const [badWhy, setBadWhy] = useState("");
   const [badImprove, setBadImprove] = useState("");
 
@@ -110,7 +107,6 @@ function ReviewWorkbenchPage() {
       current.reviewDraft?.missingType ?? current.missingType ?? "缺硬件资料/APP用户手册",
     );
     setFailReason(current.reviewDraft?.failReason ?? current.humanFailReason ?? "");
-    setDivReason(current.divergenceReason ?? "机评误判");
     setBadWhy(current.badCaseWhy ?? "");
     setBadImprove(current.badCaseHowToImprove ?? "");
     setShowThinking(false);
@@ -233,20 +229,7 @@ function ReviewWorkbenchPage() {
       upsertIssueForRecord({ ...current, ...patch });
     }
 
-    if (div) {
-      toast.warning("已提交独立人工评分，检测到人机分歧，请在下方确认分歧原因");
-    } else {
-      toast.success("已提交独立人工评分，人机结论一致！");
-    }
-  }
-
-  function handleSaveDivergence() {
-    if (!current) return;
-    updateRecord(current.id, {
-      divergenceReason: divReason,
-      divergenceResolved: true,
-    });
-    toast.success(`已记录分歧原因：${divReason}`);
+    toast.success("已提交独立人工评分");
   }
 
   function handleCurateCase(pool: "优秀案例" | "差案例库") {
@@ -274,7 +257,7 @@ function ReviewWorkbenchPage() {
     <div className="mx-auto max-w-[1440px] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm">
-          <span className="font-semibold">人工与 AI 评分</span>
+          <span className="font-semibold">人工独立评分</span>
           <Badge variant="secondary">
             已复核 {records.filter((record) => record.reviewStatus === "已复核").length} /{" "}
             {records.length}
@@ -353,7 +336,6 @@ function ReviewWorkbenchPage() {
                         {item.userFeedback === "点赞" && (
                           <ThumbsUp className="h-3 w-3 text-success" />
                         )}
-                        {item.hasDivergence && <AlertTriangle className="h-3 w-3 text-warning" />}
                       </span>
                     </div>
                   </button>
@@ -477,49 +459,6 @@ function ReviewWorkbenchPage() {
           </CardHeader>
           <ScrollArea className="flex-1 p-4">
             <div className="space-y-4">
-              {/* Machine evaluation imported with the daily review sheet */}
-              <section className="space-y-3 rounded-md border border-border bg-muted/30 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-semibold text-foreground">机评结果</div>
-                    <div className="mt-0.5 text-[11px] text-muted-foreground">
-                      来自本次上传的待复核表
-                    </div>
-                  </div>
-                  <Badge variant={current.machineConclusion === "通过" ? "default" : "destructive"}>
-                    {current.machineConclusion}
-                  </Badge>
-                </div>
-
-                <div className="flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums text-foreground">
-                    {current.machineTotal}
-                  </span>
-                  <span className="text-xs text-muted-foreground">/ 100（加权总分）</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border pt-3">
-                  {DIMENSION_META.map((dim) => (
-                    <div
-                      key={dim.key}
-                      className="flex items-center justify-between gap-2 text-[11px]"
-                    >
-                      <span className="text-muted-foreground">{dim.label}</span>
-                      <span className="shrink-0 font-mono font-semibold tabular-nums text-foreground">
-                        {current.machineScores[dim.key]} / 5
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="rounded-md bg-card p-2.5 text-[11px] leading-relaxed">
-                  <span className="font-medium text-foreground">机评不通过理由：</span>
-                  <span className="text-muted-foreground">
-                    {current.machineFailReason || "待复核表未填写"}
-                  </span>
-                </div>
-              </section>
-
               <ReviewScoreFields title="回答质量" dimensions={DIMENSION_META} scores={scores} scale={scoreScale} total={liveTotal}
                 onChange={(key, value) => setScores((previous) => {
                   const next = { ...previous };
@@ -633,73 +572,8 @@ function ReviewWorkbenchPage() {
                 </Button>
               </div>
 
-              {/* Unlocked Machine Comparison */}
               {isReviewed && (
                 <div className="space-y-3 border-t border-border pt-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-foreground">人机对照结果</span>
-                    {current.hasDivergence ? (
-                      <Badge variant="destructive" className="gap-1 text-[11px]">
-                        <AlertTriangle className="h-3 w-3" /> 存在分歧
-                      </Badge>
-                    ) : (
-                      <Badge className="gap-1 bg-success text-[11px] text-success-foreground">
-                        <CheckCircle2 className="h-3 w-3" /> 人机一致
-                      </Badge>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 rounded-md bg-muted/50 p-2.5 text-xs">
-                    <div>
-                      <div className="text-muted-foreground">人工评分 / 结论</div>
-                      <div className="mt-0.5 font-mono font-semibold text-foreground">
-                        {current.humanTotal} 分 · {current.humanConclusion}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">机评评分 / 结论</div>
-                      <div className="mt-0.5 font-mono font-semibold text-foreground">
-                        {current.machineTotal} 分 · {current.machineConclusion}
-                      </div>
-                    </div>
-                  </div>
-
-                  {current.machineFailReason && (
-                    <p className="text-[11px] text-muted-foreground">
-                      机评不通过原因：{current.machineFailReason}
-                    </p>
-                  )}
-
-                  {current.hasDivergence && (
-                    <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3">
-                      <Label className="text-xs font-semibold">记录分歧原因</Label>
-                      <div className="flex gap-2">
-                        <Select
-                          value={divReason}
-                          onValueChange={(v) => setDivReason(v as DivergenceReason)}
-                        >
-                          <SelectTrigger className="h-8 bg-card text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="人工误判">人工误判</SelectItem>
-                            <SelectItem value="机评误判">机评误判</SelectItem>
-                            <SelectItem value="标准不清">标准不清</SelectItem>
-                            <SelectItem value="资料缺失">资料缺失</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="h-8 shrink-0"
-                          onClick={handleSaveDivergence}
-                        >
-                          确认归因
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
                   {/* Case Curation */}
                   <div className="space-y-2 rounded-md border border-border p-3">
                     <div className="flex items-center justify-between">

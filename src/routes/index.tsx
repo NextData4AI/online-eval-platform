@@ -63,9 +63,10 @@ function OverviewPage() {
   }));
 
   const scenarioStats = Array.from(
-    records.reduce((map, r) => {
+    reviewed.reduce((map, r) => {
+      if (r.humanTotal === undefined) return map;
       const entry = map.get(r.scenario) ?? { sum: 0, count: 0 };
-      entry.sum += r.humanTotal ?? r.machineTotal;
+      entry.sum += r.humanTotal;
       entry.count += 1;
       map.set(r.scenario, entry);
       return map;
@@ -75,11 +76,6 @@ function OverviewPage() {
     avgScore: Math.round((sum / count) * 10) / 10,
     count,
   }));
-
-  const avgMachineScore =
-    records.length > 0
-      ? Math.round((records.reduce((acc, r) => acc + r.machineTotal, 0) / records.length) * 10) / 10
-      : 0;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -92,8 +88,7 @@ function OverviewPage() {
           <p className="mt-0.5 text-sm text-muted-foreground">
             {records.length > 0 ? (
               <>
-                当前已导入 {records.length} 条记录 · 待复核 {pendingCount} 条 · 机评均分{" "}
-                <span className="font-mono font-medium text-foreground">{avgMachineScore}</span>
+                当前已导入 {records.length} 条记录 · 待复核 {pendingCount} 条
               </>
             ) : (
               "暂无评测数据，请点击右上角上传今日待人工复核表（支持 .xlsx / .xls / .csv）"
@@ -221,13 +216,13 @@ function OverviewPage() {
           <CardHeader>
             <CardTitle className="text-sm font-semibold">各场景质量得分分布</CardTitle>
             <CardDescription>
-              基于当前已上传记录按场景自动统计平均分（优先取人工评分，未复核取机评分）
+              按已完成人工复核的记录统计各场景人工平均分
             </CardDescription>
           </CardHeader>
           <CardContent className="h-64">
             {scenarioStats.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-                <p className="text-sm text-muted-foreground">暂无场景统计数据，上传待复核表后自动生成</p>
+                <p className="text-sm text-muted-foreground">暂无人工评分统计数据</p>
                 <UploadReviewButton variant="outline" />
               </div>
             ) : (
