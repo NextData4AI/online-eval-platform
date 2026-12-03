@@ -48,21 +48,27 @@ export function useEvalStore() {
   }, []);
 
   const importRecords = useCallback((newRecords: EvalRecord[]) => {
-    setRecords((prev) => {
-      const next = [...newRecords, ...prev];
-      window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
-      notifyStoreUpdated();
-      return next;
-    });
+    const next = [...newRecords, ...loadFromStorage<EvalRecord[]>(RECORDS_KEY, [])];
+    window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+    notifyStoreUpdated();
   }, []);
 
   const updateRecord = useCallback((id: string, patch: Partial<EvalRecord>) => {
-    setRecords((prev) => {
-      const next = prev.map((r) => (r.id === id ? { ...r, ...patch } : r));
-      window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
-      notifyStoreUpdated();
-      return next;
+    const next = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []).map((record) => {
+      if (record.id !== id) return record;
+      const updated = { ...record, ...patch };
+      if (patch.reviewStatus === "已复核") delete updated.reviewDraft;
+      if (patch.materialSufficient === true) delete updated.missingType;
+      if (patch.reviewDraft) {
+        delete updated.hasDivergence;
+        delete updated.divergenceResolved;
+        delete updated.finalConclusion;
+        delete updated.finalScore;
+      }
+      return updated;
     });
+    window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+    notifyStoreUpdated();
   }, []);
 
   const upsertIssueForRecord = useCallback((record: EvalRecord) => {

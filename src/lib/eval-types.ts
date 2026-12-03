@@ -1,25 +1,13 @@
 export type EvalConclusion = "通过" | "不通过";
 
 export type ScenarioType =
-  | "知识问答"
-  | "数据查询"
-  | "设置下发"
-  | "设备诊断"
-  | "推荐策略"
-  | "复杂任务";
+  "知识问答" | "数据查询" | "设置下发" | "设备诊断" | "推荐策略" | "复杂任务";
 
 export type UserFeedback = "点赞" | "点踩" | "未评价";
 
-export type MissingContentType =
-  | "缺硬件资料/APP用户手册"
-  | "缺FAQ或SOP"
-  | "缺工具/进阶能力";
+export type MissingContentType = "缺硬件资料/APP用户手册" | "缺FAQ或SOP" | "缺工具/进阶能力";
 
-export type DivergenceReason =
-  | "人工误判"
-  | "机评误判"
-  | "标准不清"
-  | "资料缺失";
+export type DivergenceReason = "人工误判" | "机评误判" | "标准不清" | "资料缺失";
 
 export type IssueStatus = "待处理" | "处理中" | "待复测" | "已闭环";
 
@@ -94,6 +82,8 @@ export interface EvalRecord {
   humanTotal?: number;
   humanConclusion?: EvalConclusion;
   humanFailReason?: string;
+  reviewDraft?: ReviewDraft;
+  sourceRow?: Record<string, unknown>;
   materialSufficient?: boolean;
   missingType?: MissingContentType;
   // 人机分歧处理
@@ -109,6 +99,14 @@ export interface EvalRecord {
   badCaseHowToImprove?: string;
   addedToRegression?: boolean;
   addedToGolden?: boolean;
+}
+
+export interface ReviewDraft {
+  scores: Partial<FiveDimScores>;
+  conclusion: EvalConclusion | "";
+  failReason: string;
+  materialSufficient: boolean;
+  missingType: MissingContentType;
 }
 
 export interface IssueTicket {

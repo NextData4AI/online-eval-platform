@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Keep human review validation in the browser-safe eval-review module so draft saving and completed-review submission share the same score rules.
+- Import human and AI spreadsheet columns separately and retain source rows for export so filling human fields never overwrites imported AI results or conversation data.
