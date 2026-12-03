@@ -112,9 +112,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <h1 className="text-sm font-semibold text-foreground">{currentTitle}</h1>
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant="outline" className="hidden font-mono text-xs sm:inline-flex">
-                日抽样配额 60 条/人
-              </Badge>
               <Badge variant="secondary" className="font-mono text-xs">
                 统计周期 2026-11-30
               </Badge>
