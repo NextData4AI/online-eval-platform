@@ -31,3 +31,6 @@ use the editor.
 
 - Keep human review validation in the browser-safe eval-review module so draft saving and completed-review submission share the same score rules.
 - Import human and AI spreadsheet columns separately and retain source rows for export so filling human fields never overwrites imported AI results or conversation data.
+- Keep answer and execution scores separate, persist each record's human score scale, and normalize totals by applicable weights so legacy imports and non-applicable execution dimensions remain comparable.
+- Read translated conversation fields separately from original fields and never present untranslated source text as a Chinese translation.
+- Translate only after the user opens Chinese conversation details, consume Gateway text streams to completion on the server, and cache completed translations on the existing record to avoid repeated inference on reload.

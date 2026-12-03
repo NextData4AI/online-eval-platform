@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
-import { calcWeightedScore, type EvalRecord } from "./eval-types";
-import { completeScores } from "./eval-review";
+import { calcWeightedScore, EXECUTION_META, type EvalRecord } from "./eval-types";
+import { completeScores, calcExecutionScore } from "./eval-review";
 
 const HEADERS = [
   "序号",
@@ -39,9 +39,18 @@ const HEADERS = [
 export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
   const headers = [...new Set(records.flatMap((record) => Object.keys(record.sourceRow ?? {})))];
   if (!headers.length) headers.push(...HEADERS);
+  if (records.some((record) => record.translatedConversation) && !headers.includes("中文翻译对话记录"))
+    headers.push("中文翻译对话记录");
+  const hasExecution = records.some((record) => record.reviewDraft?.executionScores || record.humanExecutionScores);
+  if (hasExecution) {
+    for (const header of ["人工评分满分", ...EXECUTION_META.map((dim) => `执行-${dim.label}`), "执行质量人工评分（100分）"])
+      if (!headers.includes(header)) headers.push(header);
+  }
   const rows = records.map((record) => {
     const scores = record.reviewDraft?.scores ?? record.humanScores ?? {};
-    const complete = completeScores(scores);
+    const scale = record.reviewDraft?.scoreScale ?? record.humanScoreScale ?? 5;
+    const complete = completeScores(scores, scale);
+    const executionScores = record.reviewDraft?.executionScores ?? record.humanExecutionScores ?? {};
     const values = [
       record.seq,
       record.date,
@@ -63,7 +72,7 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
       scores.clarity ?? "",
       scores.followup ?? "",
       scores.foxRelevance ?? "",
-      complete ? calcWeightedScore(complete) : "",
+      complete ? calcWeightedScore(complete, scale) : "",
       record.reviewDraft?.conclusion ?? record.humanConclusion ?? "",
       record.reviewDraft?.failReason ?? record.humanFailReason ?? "",
       record.machineScores.intent,
@@ -89,10 +98,16 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
       else if (header.includes("人工评分结论"))
         row[header] = record.reviewDraft?.conclusion ?? record.humanConclusion ?? "";
       else if (header.includes("回答质量人工评分"))
-        row[header] = complete ? calcWeightedScore(complete) : "";
+        row[header] = complete ? calcWeightedScore(complete, scale) : "";
       else if (header === "不通过原因" || header === "不通过理由")
         row[header] = record.reviewDraft?.failReason ?? record.humanFailReason ?? "";
     }
+    if (hasExecution) {
+      row["人工评分满分"] = scale;
+      for (const dim of EXECUTION_META) row[`执行-${dim.label}`] = executionScores[dim.key] ?? "";
+      row["执行质量人工评分（100分）"] = calcExecutionScore(executionScores, scale) ?? "";
+    }
+    if (record.translatedConversation) row["中文翻译对话记录"] = record.translatedConversation;
     return headers.map((header) => row[header] ?? "");
   });
   const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
@@ -114,7 +129,7 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
       sheet[address] = {
         t: existing?.t ?? "s",
         v: existing?.v ?? "",
-        f: `IF(COUNT(${refs.join(",")})=5,ROUND((${refs.map((ref, i) => `${ref}*${weights[i]}`).join("+")})*20,1),"")`,
+        f: `IF(COUNT(${refs.join(",")})=5,ROUND((${refs.map((ref, i) => `${ref}*${weights[i]}`).join("+")})*${100 / (records[index]?.reviewDraft?.scoreScale ?? records[index]?.humanScoreScale ?? 5)},1),"")`,
       };
     });
   }

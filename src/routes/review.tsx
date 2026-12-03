@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { translateConversation } from "@/lib/eval-translation.functions";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -14,13 +16,15 @@ import {
   Send,
   Save,
   Download,
+  Languages,
+  LoaderCircle,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
+import { ReviewScoreFields } from "@/components/review-score-fields";
 import {
   Select,
   SelectContent,
@@ -31,15 +35,17 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
-import { completeScores, validateReview } from "@/lib/eval-review";
+import { completeScores, validateReview, validateDraftScores, calcExecutionScore } from "@/lib/eval-review";
 import { downloadReviewWorkbook } from "@/lib/eval-export";
 import {
   DIMENSION_META,
+  EXECUTION_META,
   calcWeightedScore,
   hasDivergence,
   type DivergenceReason,
   type EvalConclusion,
   type FiveDimScores,
+  type ExecutionScores,
   type MissingContentType,
 } from "@/lib/eval-types";
 
@@ -49,12 +55,12 @@ export const Route = createFileRoute("/review")({
       { title: "人工复核工作台 | Maimai 线上问题人工评测运营工作台" },
       {
         name: "description",
-        content: "独立五维度人工打分、资料能力缺口分流、人机对照与案例沉淀。",
+        content: "查看原文与中文会话记录，逐维评估回答质量与执行质量，填写人工结论和不通过理由。",
       },
       { property: "og:title", content: "人工复核工作台 | Maimai 线上问题人工评测运营工作台" },
       {
         property: "og:description",
-        content: "独立五维度人工打分、资料能力缺口分流、人机对照与案例沉淀。",
+        content: "查看原文与中文会话记录，逐维评估回答质量与执行质量，填写人工结论和不通过理由。",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -64,10 +70,15 @@ export const Route = createFileRoute("/review")({
 });
 
 function ReviewWorkbenchPage() {
+  const translate = useServerFn(translateConversation);
+  const [translatingId, setTranslatingId] = useState("");
+  const [translationError, setTranslationError] = useState("");
   const { records, updateRecord, upsertIssueForRecord } = useEvalStore();
   const [statusFilter, setStatusFilter] = useState<"全部" | "待复核" | "已复核">("全部");
   const [selectedId, setSelectedId] = useState<string>(records[0]?.id ?? "");
   const [showThinking, setShowThinking] = useState(false);
+  const [conversationLanguage, setConversationLanguage] = useState<"原文" | "中文翻译">("原文");
+  const [executionScores, setExecutionScores] = useState<Partial<ExecutionScores>>({});
 
   // Form state for independent human scoring
   const [scores, setScores] = useState<Partial<FiveDimScores>>({});
@@ -90,6 +101,7 @@ function ReviewWorkbenchPage() {
     if (!current) return;
     setSelectedId(current.id);
     setScores(current.reviewDraft?.scores ?? current.humanScores ?? {});
+    setExecutionScores(current.reviewDraft?.executionScores ?? current.humanExecutionScores ?? {});
     setConclusion(current.reviewDraft?.conclusion ?? current.humanConclusion ?? "");
     setMaterialSufficient(
       current.reviewDraft?.materialSufficient ?? current.materialSufficient ?? true,
@@ -121,20 +133,30 @@ function ReviewWorkbenchPage() {
     );
   }
 
-  const filledScores = completeScores(scores);
-  const liveTotal = filledScores ? calcWeightedScore(filledScores) : undefined;
+  const scoreScale = current.reviewDraft?.scoreScale ?? current.humanScoreScale ?? 5;
+  const filledScores = completeScores(scores, scoreScale);
+  const liveTotal = filledScores ? calcWeightedScore(filledScores, scoreScale) : undefined;
+  const executionTotal = calcExecutionScore(executionScores, scoreScale);
+  const chinese = conversationLanguage === "中文翻译";
+  const fullConversation = chinese ? current.translatedConversation : current.originalConversation;
+  const shownContext = chinese ? current.translatedContext : current.context;
+  const shownQuestion = chinese ? current.translatedQuestion : current.question;
+  const shownAnswer = chinese ? current.translatedAnswer : current.answer;
   const isReviewed = current.reviewStatus === "已复核";
 
   function handleSaveDraft() {
     if (!current) return;
-    if (Object.values(scores).some((value) => !Number.isFinite(value) || value < 0 || value > 5)) {
-      toast.error("人工分数须在 0—5 分之间");
+    const error = validateDraftScores({ scores, scoreScale, executionScores, conclusion, failReason, materialSufficient, missingType });
+    if (error) {
+      toast.error(error);
       return;
     }
     updateRecord(current.id, {
       reviewStatus: "待复核",
       reviewDraft: {
         scores,
+        scoreScale,
+        executionScores,
         conclusion,
         failReason: failReason.trim(),
         materialSufficient,
@@ -144,10 +166,35 @@ function ReviewWorkbenchPage() {
     toast.success("草稿已保存，尚未提交复核");
   }
 
+  async function showChineseConversation() {
+    setConversationLanguage("中文翻译");
+    if (!current || translatingId || current.translatedConversation || (current.translatedQuestion && current.translatedAnswer)) return;
+    const id = current.id;
+    const text = current.originalConversation || [
+      current.context ? `同会话前文上下文：\n${current.context}` : "",
+      `用户：\n${current.question}`,
+      current.thinking ? `思考过程与工具链路：\n${current.thinking}` : "",
+      `助手：\n${current.answer}`,
+    ].filter(Boolean).join("\n\n");
+    setTranslatingId(id);
+    setTranslationError("");
+    try {
+      const result = await translate({ data: { text } });
+      if (result.error) setTranslationError(result.error);
+      else updateRecord(id, { translatedConversation: result.text });
+    } catch {
+      setTranslationError("翻译暂时未完成，请稍后重试，原文和评分已保留。");
+    } finally {
+      setTranslatingId("");
+    }
+  }
+
   function handleSubmitHumanReview() {
     if (!current) return;
     const error = validateReview({
       scores,
+      scoreScale,
+      executionScores,
       conclusion,
       failReason,
       materialSufficient,
@@ -167,6 +214,9 @@ function ReviewWorkbenchPage() {
     const patch = {
       reviewStatus: "已复核" as const,
       humanScores: filledScores,
+      humanScoreScale: scoreScale,
+      humanExecutionScores: executionScores,
+      ...(executionTotal !== undefined ? { humanExecutionTotal: executionTotal } : {}),
       humanTotal: liveTotal,
       humanConclusion: conclusion,
       humanFailReason: failReason.trim(),
@@ -237,7 +287,7 @@ function ReviewWorkbenchPage() {
       </div>
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Left Queue */}
-        <Card className="flex flex-col lg:col-span-3 lg:h-[calc(100vh-7.5rem)]">
+        <Card className="flex max-h-64 min-w-0 flex-col lg:col-span-12 xl:col-span-2 xl:max-h-none xl:h-[calc(100vh-7.5rem)]">
           <CardHeader className="space-y-2.5 border-b border-border p-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-semibold">抽样复核队列</CardTitle>
@@ -314,7 +364,7 @@ function ReviewWorkbenchPage() {
         </Card>
 
         {/* Center Conversation Inspector */}
-        <Card className="flex flex-col lg:col-span-5 lg:h-[calc(100vh-7.5rem)]">
+        <Card className="flex min-w-0 flex-col lg:col-span-6 xl:col-span-5 lg:h-[calc(100vh-7.5rem)]">
           <CardHeader className="border-b border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -337,15 +387,33 @@ function ReviewWorkbenchPage() {
               <span>用户反馈：{current.userFeedback}</span>
             </div>
           </CardHeader>
+          <div className="flex gap-2 border-b border-border px-4 py-3" aria-label="会话语言">
+            {(["原文", "中文翻译"] as const).map((language) => (
+              <Button key={language} variant={conversationLanguage === language ? "secondary" : "ghost"} size="sm"
+                aria-pressed={conversationLanguage === language} onClick={() => language === "中文翻译" ? void showChineseConversation() : setConversationLanguage(language)}>
+                {language === "原文" ? "原文对话记录" : "中文翻译对话记录"}
+              </Button>
+            ))}
+          </div>
           <ScrollArea className="flex-1 p-4">
-            <div className="space-y-4">
+            <div className="space-y-4 break-words">
+              {chinese && translatingId === current.id && <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />正在翻译为中文…</div>}
+              {chinese && !fullConversation && translatingId !== current.id && !(current.translatedQuestion && current.translatedAnswer) && (
+                <div className="space-y-2">
+                  {translationError && <p role="alert" className="text-xs text-destructive">{translationError}</p>}
+                  <Button size="sm" variant="outline" onClick={() => void showChineseConversation()} disabled={Boolean(translatingId)}><Languages className="h-4 w-4" />翻译为中文</Button>
+                </div>
+              )}
+              {fullConversation ? (
+                <div className="whitespace-pre-wrap text-sm leading-relaxed">{fullConversation}</div>
+              ) : <>
               {/* Context */}
               <div>
                 <div className="mb-1.5 text-xs font-semibold text-muted-foreground">
                   同会话前文上下文
                 </div>
                 <div className="rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                  {current.context || "无前文上下文"}
+                  {shownContext || (chinese ? "未提供上下文中文译文" : "无前文上下文")}
                 </div>
               </div>
 
@@ -353,7 +421,7 @@ function ReviewWorkbenchPage() {
               <div>
                 <div className="mb-1.5 text-xs font-semibold text-foreground">当前用户提问</div>
                 <div className="rounded-md border border-primary/25 bg-accent/40 p-3 text-sm font-medium text-foreground">
-                  {current.question}
+                  {shownQuestion || "未提供问题中文译文"}
                 </div>
               </div>
 
@@ -382,15 +450,16 @@ function ReviewWorkbenchPage() {
               <div>
                 <div className="mb-1.5 text-xs font-semibold text-foreground">Maimai 最终回答</div>
                 <div className="rounded-md border border-border bg-card p-3.5 text-sm leading-relaxed text-foreground whitespace-pre-wrap">
-                  {current.answer}
+                  {shownAnswer || (chinese ? "未提供回答中文译文" : "未提供最终回答")}
                 </div>
               </div>
+              </>}
             </div>
           </ScrollArea>
         </Card>
 
         {/* Right Scoring & Comparison Panel */}
-        <Card className="flex flex-col lg:col-span-4 lg:h-[calc(100vh-7.5rem)]">
+        <Card className="flex min-w-0 flex-col lg:col-span-6 xl:col-span-5 lg:h-[calc(100vh-7.5rem)]">
           <CardHeader className="border-b border-border p-4">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-semibold">人工填写</CardTitle>
@@ -402,7 +471,7 @@ function ReviewWorkbenchPage() {
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>回答质量人工评分（100分）</span>
+              <span>回答质量 · 执行质量</span>
               <span>{current.reviewDraft ? "已保存草稿" : isReviewed ? "已复核" : "待填写"}</span>
             </div>
           </CardHeader>
@@ -451,59 +520,20 @@ function ReviewWorkbenchPage() {
                 </div>
               </section>
 
-              {/* Five Dimensions */}
-              <div className="space-y-3 border-t border-border pt-4">
-                {DIMENSION_META.map((dim) => (
-                  <div key={dim.key} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <Label htmlFor={`human-${dim.key}`} className="font-medium text-foreground">
-                        {dim.label}{" "}
-                        <span className="font-mono text-muted-foreground">({dim.weightLabel})</span>
-                      </Label>
-                      <Input
-                        id={`human-${dim.key}`}
-                        aria-label={`人工${dim.label}`}
-                        type="number"
-                        min={0}
-                        max={5}
-                        step={0.5}
-                        value={scores[dim.key] ?? ""}
-                        placeholder="—"
-                        className="h-8 w-20 shrink-0 text-center font-mono text-xs"
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setScores((previous) => {
-                            const next = { ...previous };
-                            if (value === "") delete next[dim.key];
-                            else next[dim.key] = Number(value);
-                            return next;
-                          });
-                        }}
-                      />
-                    </div>
-                    <div className="grid grid-cols-6 gap-1">
-                      {[0, 1, 2, 3, 4, 5].map((val) => (
-                        <Button
-                          key={val}
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={`人工${dim.label} ${val}分`}
-                          aria-pressed={scores[dim.key] === val}
-                          onClick={() => setScores((prev) => ({ ...prev, [dim.key]: val }))}
-                          className={`h-7 px-0 font-mono text-xs ${
-                            scores[dim.key] === val
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-card text-foreground hover:bg-muted"
-                          }`}
-                        >
-                          {val}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <ReviewScoreFields title="回答质量" dimensions={DIMENSION_META} scores={scores} scale={scoreScale} total={liveTotal}
+                onChange={(key, value) => setScores((previous) => {
+                  const next = { ...previous };
+                  if (typeof value === "number") next[key] = value;
+                  else delete next[key];
+                  return next;
+                })} />
+              <ReviewScoreFields title="执行质量" dimensions={EXECUTION_META} scores={executionScores} scale={scoreScale} total={executionTotal} execution
+                onChange={(key, value) => setExecutionScores((previous) => {
+                  const next = { ...previous };
+                  if (value === undefined) delete next[key];
+                  else next[key] = value;
+                  return next;
+                })} />
 
               {/* Conclusion & Material Check */}
               <div className="grid grid-cols-2 gap-3 pt-1">

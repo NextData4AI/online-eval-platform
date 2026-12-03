@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeScores, validateReview } from "@/lib/eval-review";
+import { completeScores, validateReview, validateDraftScores, calcExecutionScore } from "@/lib/eval-review";
 import { calcWeightedScore, type ReviewDraft } from "@/lib/eval-types";
 
 const draft: ReviewDraft = {
@@ -11,6 +11,23 @@ const draft: ReviewDraft = {
 };
 
 describe("人工填写提交", () => {
+  it("执行质量五个维度必须完整填写", () => {
+    expect(validateReview({ ...draft, executionScores: { planning: 4 } })).toBeDefined();
+    expect(validateReview({ ...draft, executionScores: { planning: 4, retrieval: 4, tools: 4, verification: 4, efficiency: 4 } })).toBeUndefined();
+  });
+  it("待核验可以保存草稿但不能提交", () => {
+    const pending: ReviewDraft = { ...draft, executionScores: { planning: "待核验", retrieval: 4, tools: 4, verification: 4, efficiency: 4 } };
+    expect(validateDraftScores(pending)).toBeUndefined();
+    expect(validateReview(pending)).toBeDefined();
+  });
+  it("执行质量不适用项不计入分母", () => {
+    expect(calcExecutionScore({ planning: 4, retrieval: 4, tools: "不适用", verification: 4, efficiency: 4 }, 4)).toBe(100);
+  });
+  it("兼容四分制且不能输入五分", () => {
+    expect(completeScores({ intent: 4, accuracy: 4, clarity: 4, followup: 4, foxRelevance: 4 }, 4)).toBeDefined();
+    expect(completeScores({ ...draft.scores, intent: 5 }, 4)).toBeUndefined();
+    expect(calcExecutionScore({ planning: 4, retrieval: 4, tools: 4, verification: 4, efficiency: 4 }, 4)).toBe(100);
+  });
   it("五维分数全部填写后才可提交", () => {
     expect(validateReview({ ...draft, scores: { intent: 4 } })).toBeDefined();
     expect(validateReview(draft)).toBeUndefined();

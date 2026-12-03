@@ -1,13 +1,15 @@
 import * as XLSX from "xlsx";
 import {
   calcWeightedScore,
+  EXECUTION_META,
   type EvalConclusion,
   type EvalRecord,
   type FiveDimScores,
+  type ExecutionScores,
   type ScenarioType,
   type UserFeedback,
 } from "./eval-types";
-import { completeScores } from "./eval-review";
+import { completeScores, calcExecutionScore } from "./eval-review";
 
 const VALID_SCENARIOS: ScenarioType[] = [
   "知识问答",
@@ -103,7 +105,9 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
   const records: EvalRecord[] = [];
 
   rows.forEach((row, idx) => {
-    const question = toStr(findCell(row, ["问题"]), "");
+    const originalRow = Object.fromEntries(Object.entries(row).filter(([key]) => !/中文|翻译|译文/.test(key)));
+    const originalConversation = toStr(findCell(originalRow, ["原文对话记录", "原文对话", "对话记录", "会话记录"]), "");
+    const question = toStr(findCell(originalRow, ["问题", "用户提问"]), originalConversation);
     if (!question) return;
 
     const seqRaw = Number(findCell(row, ["序号"]));
@@ -158,13 +162,26 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       const score = toScore(evaluationCell(row, [keyword], false));
       if (score !== undefined) humanScores[key] = score;
     }
-    const complete = completeScores(humanScores);
+    const humanScoreScale: 4 | 5 = Number(row["人工评分满分"]) === 4 || Object.keys(row).some((key) => !/AI|机评/.test(key) && /0[—–-]4/.test(key)) ? 4 : 5;
+    const executionScores: Partial<ExecutionScores> = {};
+    for (const dim of EXECUTION_META) {
+      const value = evaluationCell(row, [`执行-${dim.label}`, `执行质量-${dim.label}`, dim.label], false);
+      if (value === "不适用" || value === "待核验") executionScores[dim.key] = value;
+      else {
+        const score = toScore(value);
+        if (score !== undefined) executionScores[dim.key] = score;
+      }
+    }
+    const hasExecution = Object.keys(executionScores).length > 0;
+    const executionComplete = !hasExecution || EXECUTION_META.every(({ key }) => executionScores[key] !== undefined && executionScores[key] !== "待核验");
+    const executionTotal = calcExecutionScore(executionScores, humanScoreScale);
+    const complete = completeScores(humanScores, humanScoreScale);
     const humanConcRaw = toStr(evaluationCell(row, ["人工评分结论"], false), "");
     const humanConclusion =
       humanConcRaw === "通过" || humanConcRaw === "不通过" ? humanConcRaw : "";
     const humanFailReason = toStr(evaluationCell(row, ["不通过原因", "不通过理由"], false), "");
     const reviewed = Boolean(
-      complete && humanConclusion && (humanConclusion !== "不通过" || humanFailReason),
+      complete && executionComplete && humanConclusion && (humanConclusion !== "不通过" || humanFailReason),
     );
 
     records.push({
@@ -180,9 +197,15 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       userFeedback: parseFeedback(findCell(row, ["用户反馈"])),
       fromRecommendation: fromRecRaw === "是" || fromRecRaw.toLowerCase() === "true",
       question,
-      thinking: toStr(findCell(row, ["思考过程"]), ""),
-      answer: toStr(findCell(row, ["答案", "回答"]), ""),
-      context: toStr(findCell(row, ["上下文"]), ""),
+      thinking: toStr(findCell(originalRow, ["思考过程"]), ""),
+      answer: toStr(findCell(originalRow, ["答案", "回答"]), ""),
+      context: toStr(findCell(originalRow, ["上下文"]), ""),
+      originalConversation,
+      translatedConversation: toStr(findCell(row, ["中文翻译对话记录", "中文对话记录", "对话记录中文", "对话中文翻译", "会话译文"]), ""),
+      translatedQuestion: toStr(findCell(row, ["问题中文翻译", "中文问题", "问题翻译", "问题译文"]), ""),
+      translatedAnswer: toStr(findCell(row, ["答案中文翻译", "中文答案", "回答中文翻译", "中文回答", "答案翻译", "回答译文"]), ""),
+      translatedContext: toStr(findCell(row, ["上下文中文翻译", "中文上下文", "上下文翻译"]), ""),
+      humanScoreScale,
       scenario: parseScenario(findCell(row, ["场景"])),
       machineScores,
       machineTotal,
@@ -196,14 +219,18 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       ...(reviewed && complete && humanConclusion
         ? {
             humanScores: complete,
-            humanTotal: calcWeightedScore(complete),
+            humanTotal: calcWeightedScore(complete, humanScoreScale),
+            ...(hasExecution ? { humanExecutionScores: executionScores } : {}),
+            ...(executionTotal !== undefined ? { humanExecutionTotal: executionTotal } : {}),
             humanConclusion,
             humanFailReason,
           }
-        : Object.keys(humanScores).length || humanConclusion || humanFailReason
+        : Object.keys(humanScores).length || humanConclusion || humanFailReason || hasExecution
           ? {
               reviewDraft: {
                 scores: humanScores,
+                scoreScale: humanScoreScale,
+                executionScores,
                 conclusion: humanConclusion,
                 failReason: humanFailReason,
                 materialSufficient: true,

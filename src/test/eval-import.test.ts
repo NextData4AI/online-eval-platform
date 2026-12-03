@@ -34,6 +34,22 @@ async function parse(source: Record<string, unknown> = row) {
 }
 
 describe("真实待复核表结构", () => {
+  it("原文和中文对话分开导入", async () => {
+    const record = (await parse({ ...row, 中文问题: "安装充电桩", 原文对话记录: "User: Hello", 中文翻译对话记录: "用户：你好" }))[0];
+    expect(record?.question).toBe(row.问题);
+    expect(record?.originalConversation).toBe("User: Hello");
+    expect(record?.translatedConversation).toBe("用户：你好");
+  });
+  it("执行质量和满分导出后能够回读", async () => {
+    const record = (await parse())[0];
+    if (!record) throw new Error("Missing record");
+    const wb = createReviewWorkbook([{ ...record, humanExecutionScores: { planning: 4, retrieval: 3, tools: "不适用", verification: 4, efficiency: 2 }, humanScoreScale: 4 }]);
+    const buffer = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const restored = (await parseReviewFile({ arrayBuffer: async () => buffer } as File))[0];
+    expect(restored?.humanScoreScale).toBe(4);
+    expect(restored?.reviewDraft?.executionScores).toEqual({ planning: 4, retrieval: 3, tools: "不适用", verification: 4, efficiency: 2 });
+    expect(restored?.machineScores).toEqual(record.machineScores);
+  });
   it("读取问题而不是是否来自推荐问题", async () => {
     expect((await parse())[0]?.question).toBe(row.问题);
   });

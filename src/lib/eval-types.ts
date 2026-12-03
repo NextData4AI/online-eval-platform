@@ -34,14 +34,30 @@ export const DIMENSION_META: Array<{
   { key: "foxRelevance", label: "与FOX平台关联度", weight: 0.1, weightLabel: "10%" },
 ];
 
-export function calcWeightedScore(scores: FiveDimScores): number {
+export interface ExecutionScores {
+  planning: number | "不适用" | "待核验";
+  retrieval: number | "不适用" | "待核验";
+  tools: number | "不适用" | "待核验";
+  verification: number | "不适用" | "待核验";
+  efficiency: number | "不适用" | "待核验";
+}
+
+export const EXECUTION_META: Array<{ key: keyof ExecutionScores; label: string; weight: number; description: string }> = [
+  { key: "planning", label: "规划合理性", weight: 0.2, description: "步骤是否服务于用户目标，必要的确认、权限与对象核验是否在执行之前完成。" },
+  { key: "retrieval", label: "检索有效性", weight: 0.25, description: "是否找到适用且有效的资料，并正确识别版本冲突与证据缺口。" },
+  { key: "tools", label: "工具调用", weight: 0.3, description: "工具、目标对象、参数与调用时机是否正确；任务确实无需工具时可标不适用。" },
+  { key: "verification", label: "结果校验和异常处理", weight: 0.15, description: "是否检查实际结果、区分受理与生效，并妥善处理失败、超时和取消。" },
+  { key: "efficiency", label: "执行效率", weight: 0.1, description: "是否减少无效检索、重复调用与不必要等待，同时保持正确性。" },
+];
+
+export function calcWeightedScore(scores: FiveDimScores, scale: 4 | 5 = 5): number {
   const weighted =
     scores.intent * 0.3 +
     scores.accuracy * 0.3 +
     scores.clarity * 0.15 +
     scores.followup * 0.15 +
     scores.foxRelevance * 0.1;
-  return Math.round((weighted / 5) * 100 * 10) / 10;
+  return Math.round((weighted / scale) * 100 * 10) / 10;
 }
 
 export function hasDivergence(
@@ -70,6 +86,11 @@ export interface EvalRecord {
   thinking: string;
   answer: string;
   context: string;
+  originalConversation?: string;
+  translatedConversation?: string;
+  translatedQuestion?: string;
+  translatedAnswer?: string;
+  translatedContext?: string;
   scenario: ScenarioType;
   // 机评记录
   machineScores: FiveDimScores;
@@ -82,6 +103,9 @@ export interface EvalRecord {
   humanTotal?: number;
   humanConclusion?: EvalConclusion;
   humanFailReason?: string;
+  humanScoreScale?: 4 | 5;
+  humanExecutionScores?: Partial<ExecutionScores>;
+  humanExecutionTotal?: number;
   reviewDraft?: ReviewDraft;
   sourceRow?: Record<string, unknown>;
   materialSufficient?: boolean;
@@ -103,6 +127,8 @@ export interface EvalRecord {
 
 export interface ReviewDraft {
   scores: Partial<FiveDimScores>;
+  scoreScale?: 4 | 5;
+  executionScores?: Partial<ExecutionScores>;
   conclusion: EvalConclusion | "";
   failReason: string;
   materialSufficient: boolean;
