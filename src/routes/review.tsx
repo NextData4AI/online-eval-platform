@@ -18,7 +18,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
@@ -36,9 +42,15 @@ export const Route = createFileRoute("/review")({
   head: () => ({
     meta: [
       { title: "人工复核工作台 | Maimai 线上问题人工评测运营工作台" },
-      { name: "description", content: "独立五维度人工打分、资料能力缺口分流、人机对照与案例沉淀。" },
+      {
+        name: "description",
+        content: "独立五维度人工打分、资料能力缺口分流、人机对照与案例沉淀。",
+      },
       { property: "og:title", content: "人工复核工作台 | Maimai 线上问题人工评测运营工作台" },
-      { property: "og:description", content: "独立五维度人工打分、资料能力缺口分流、人机对照与案例沉淀。" },
+      {
+        property: "og:description",
+        content: "独立五维度人工打分、资料能力缺口分流、人机对照与案例沉淀。",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -97,7 +109,8 @@ function ReviewWorkbenchPage() {
         <div className="rounded-xl border border-dashed border-border bg-card p-8">
           <h2 className="text-base font-semibold text-foreground">暂无待人工复核记录</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            请上传每日待人工复核表（支持 .xlsx / .xls / .csv），系统将自动解析问题、上下文、思考过程与答案。
+            请上传每日待人工复核表（支持 .xlsx / .xls /
+            .csv），系统将自动解析问题、上下文、思考过程与答案。
           </p>
           <div className="mt-5 flex justify-center">
             <UploadReviewButton size="default" label="上传待复核表 (.xlsx / .csv)" />
@@ -116,7 +129,12 @@ function ReviewWorkbenchPage() {
       toast.error("结论为「不通过」时，请填写不通过原因");
       return;
     }
-    const div = hasDivergence(conclusion, current.machineConclusion, liveTotal, current.machineTotal);
+    const div = hasDivergence(
+      conclusion,
+      current.machineConclusion,
+      liveTotal,
+      current.machineTotal,
+    );
     const patch = {
       reviewStatus: "已复核" as const,
       humanScores: scores,
@@ -234,8 +252,12 @@ function ReviewWorkbenchPage() {
                   <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
                     <span className="truncate">{item.scenario}</span>
                     <span className="flex items-center gap-1">
-                      {item.userFeedback === "点踩" && <ThumbsDown className="h-3 w-3 text-destructive" />}
-                      {item.userFeedback === "点赞" && <ThumbsUp className="h-3 w-3 text-success" />}
+                      {item.userFeedback === "点踩" && (
+                        <ThumbsDown className="h-3 w-3 text-destructive" />
+                      )}
+                      {item.userFeedback === "点赞" && (
+                        <ThumbsUp className="h-3 w-3 text-success" />
+                      )}
                       {item.hasDivergence && <AlertTriangle className="h-3 w-3 text-warning" />}
                     </span>
                   </div>
@@ -264,7 +286,9 @@ function ReviewWorkbenchPage() {
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span>电站：{current.plantName}</span>
-            <span>工具：{current.toolName} ({current.toolSuccess})</span>
+            <span>
+              工具：{current.toolName} ({current.toolSuccess})
+            </span>
             <span>用户反馈：{current.userFeedback}</span>
           </div>
         </CardHeader>
@@ -272,7 +296,9 @@ function ReviewWorkbenchPage() {
           <div className="space-y-4">
             {/* Context */}
             <div>
-              <div className="mb-1.5 text-xs font-semibold text-muted-foreground">同会话前文上下文</div>
+              <div className="mb-1.5 text-xs font-semibold text-muted-foreground">
+                同会话前文上下文
+              </div>
               <div className="rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap">
                 {current.context || "无前文上下文"}
               </div>
@@ -294,7 +320,11 @@ function ReviewWorkbenchPage() {
                 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
               >
                 Maimai 思考过程与工具链路
-                {showThinking ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                {showThinking ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
               </button>
               {showThinking && (
                 <div className="mt-1.5 rounded-md border border-dashed border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
@@ -320,20 +350,65 @@ function ReviewWorkbenchPage() {
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm font-semibold">独立人工五维评分</CardTitle>
             <div className="flex items-baseline gap-1">
-              <span className="font-mono text-xl font-bold tabular-nums text-primary">{liveTotal}</span>
+              <span className="font-mono text-xl font-bold tabular-nums text-primary">
+                {liveTotal}
+              </span>
               <span className="text-xs text-muted-foreground">/ 100</span>
             </div>
           </div>
           <p className="text-[11px] text-muted-foreground">
             {isReviewed
-              ? "已完成独立评分，下方已解锁人机对照与案例沉淀"
-              : "盲评保护：提交人工独立评分后将自动展示机评结果进行对照"}
+              ? "已完成独立评分，下方可查看人机对照与案例沉淀"
+              : "机评结果来自待复核表，请结合对话内容完成独立人工评分"}
           </p>
         </CardHeader>
         <ScrollArea className="flex-1 p-4">
           <div className="space-y-4">
+            {/* Machine evaluation imported with the daily review sheet */}
+            <section className="space-y-3 rounded-md border border-border bg-muted/30 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-foreground">机评结果</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    来自本次上传的待复核表
+                  </div>
+                </div>
+                <Badge variant={current.machineConclusion === "通过" ? "default" : "destructive"}>
+                  {current.machineConclusion}
+                </Badge>
+              </div>
+
+              <div className="flex items-baseline gap-1">
+                <span className="font-mono text-2xl font-bold tabular-nums text-foreground">
+                  {current.machineTotal}
+                </span>
+                <span className="text-xs text-muted-foreground">/ 100（加权总分）</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border pt-3">
+                {DIMENSION_META.map((dim) => (
+                  <div
+                    key={dim.key}
+                    className="flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <span className="text-muted-foreground">{dim.label}</span>
+                    <span className="shrink-0 font-mono font-semibold tabular-nums text-foreground">
+                      {current.machineScores[dim.key]} / 5
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-md bg-card p-2.5 text-[11px] leading-relaxed">
+                <span className="font-medium text-foreground">机评不通过理由：</span>
+                <span className="text-muted-foreground">
+                  {current.machineFailReason || "待复核表未填写"}
+                </span>
+              </div>
+            </section>
+
             {/* Five Dimensions */}
-            <div className="space-y-3">
+            <div className="space-y-3 border-t border-border pt-4">
               {DIMENSION_META.map((dim) => (
                 <div key={dim.key} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
@@ -341,7 +416,9 @@ function ReviewWorkbenchPage() {
                       {dim.label}{" "}
                       <span className="font-mono text-muted-foreground">({dim.weightLabel})</span>
                     </span>
-                    <span className="font-mono font-semibold text-primary">{scores[dim.key]} 分</span>
+                    <span className="font-mono font-semibold text-primary">
+                      {scores[dim.key]} 分
+                    </span>
                   </div>
                   <div className="grid grid-cols-6 gap-1">
                     {[0, 1, 2, 3, 4, 5].map((val) => (
@@ -445,7 +522,7 @@ function ReviewWorkbenchPage() {
 
             <Button onClick={handleSubmitHumanReview} className="w-full" size="sm">
               <Send className="mr-1.5 h-3.5 w-3.5" />
-              {isReviewed ? "更新独立人工评分" : "提交独立评分并解锁人机对照"}
+              {isReviewed ? "更新独立人工评分" : "提交独立评分并查看人机对照"}
             </Button>
 
             {/* Unlocked Machine Comparison */}
@@ -503,7 +580,12 @@ function ReviewWorkbenchPage() {
                           <SelectItem value="资料缺失">资料缺失</SelectItem>
                         </SelectContent>
                       </Select>
-                      <Button size="sm" variant="secondary" className="h-8 shrink-0" onClick={handleSaveDivergence}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-8 shrink-0"
+                        onClick={handleSaveDivergence}
+                      >
                         确认归因
                       </Button>
                     </div>
