@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { SEED_ISSUES, SEED_RECORDS } from "./eval-seed";
 import type { EvalRecord, IssueTicket } from "./eval-types";
 
-const RECORDS_KEY = "maimai_eval_records_v1";
-const ISSUES_KEY = "maimai_eval_issues_v1";
+const RECORDS_KEY = "maimai_eval_records_v2";
+const ISSUES_KEY = "maimai_eval_issues_v2";
+const LEGACY_RECORDS_KEY = "maimai_eval_records_v1";
+const LEGACY_ISSUES_KEY = "maimai_eval_issues_v1";
+const STORE_EVENT = "maimai_eval_store_updated";
 
 function loadFromStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -16,21 +18,49 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   }
 }
 
+function notifyStoreUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(STORE_EVENT));
+  }
+}
+
 export function useEvalStore() {
-  const [records, setRecords] = useState<EvalRecord[]>(SEED_RECORDS);
-  const [issues, setIssues] = useState<IssueTicket[]>(SEED_ISSUES);
+  const [records, setRecords] = useState<EvalRecord[]>([]);
+  const [issues, setIssues] = useState<IssueTicket[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    setRecords(loadFromStorage<EvalRecord[]>(RECORDS_KEY, SEED_RECORDS));
-    setIssues(loadFromStorage<IssueTicket[]>(ISSUES_KEY, SEED_ISSUES));
-    setHydrated(true);
+    window.localStorage.removeItem(LEGACY_RECORDS_KEY);
+    window.localStorage.removeItem(LEGACY_ISSUES_KEY);
+
+    const sync = () => {
+      setRecords(loadFromStorage<EvalRecord[]>(RECORDS_KEY, []));
+      setIssues(loadFromStorage<IssueTicket[]>(ISSUES_KEY, []));
+      setHydrated(true);
+    };
+    sync();
+    window.addEventListener(STORE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(STORE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const importRecords = useCallback((newRecords: EvalRecord[]) => {
+    setRecords((prev) => {
+      const next = [...newRecords, ...prev];
+      window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+      notifyStoreUpdated();
+      return next;
+    });
   }, []);
 
   const updateRecord = useCallback((id: string, patch: Partial<EvalRecord>) => {
     setRecords((prev) => {
       const next = prev.map((r) => (r.id === id ? { ...r, ...patch } : r));
       window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+      notifyStoreUpdated();
       return next;
     });
   }, []);
@@ -92,6 +122,7 @@ export function useEvalStore() {
         next = [ticket, ...prev];
       }
       window.localStorage.setItem(ISSUES_KEY, JSON.stringify(next));
+      notifyStoreUpdated();
       return next;
     });
   }, []);
@@ -100,24 +131,27 @@ export function useEvalStore() {
     setIssues((prev) => {
       const next = prev.map((i) => (i.id === id ? { ...i, ...patch } : i));
       window.localStorage.setItem(ISSUES_KEY, JSON.stringify(next));
+      notifyStoreUpdated();
       return next;
     });
   }, []);
 
-  const resetDemoData = useCallback(() => {
+  const clearAllData = useCallback(() => {
     window.localStorage.removeItem(RECORDS_KEY);
     window.localStorage.removeItem(ISSUES_KEY);
-    setRecords(SEED_RECORDS);
-    setIssues(SEED_ISSUES);
+    setRecords([]);
+    setIssues([]);
+    notifyStoreUpdated();
   }, []);
 
   return {
     records,
     issues,
     hydrated,
+    importRecords,
     updateRecord,
     upsertIssueForRecord,
     updateIssue,
-    resetDemoData,
+    clearAllData,
   };
 }

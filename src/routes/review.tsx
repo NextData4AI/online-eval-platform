@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
 import {
   DIMENSION_META,
@@ -90,7 +91,21 @@ function ReviewWorkbenchPage() {
     setShowThinking(false);
   }, [current?.id]);
 
-  if (!current) return null;
+  if (!current) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-lg flex-col items-center justify-center text-center">
+        <div className="rounded-xl border border-dashed border-border bg-card p-8">
+          <h2 className="text-base font-semibold text-foreground">暂无待人工复核记录</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            请上传每日待人工复核表（支持 .xlsx / .xls / .csv），系统将自动解析问题、上下文、思考过程与答案。
+          </p>
+          <div className="mt-5 flex justify-center">
+            <UploadReviewButton size="default" label="上传待复核表 (.xlsx / .csv)" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const liveTotal = calcWeightedScore(scores);
   const isReviewed = current.reviewStatus === "已复核";

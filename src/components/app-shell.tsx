@@ -7,7 +7,9 @@ import {
   BookMarked,
   ListChecks,
   Sparkles,
+  Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
   Sidebar,
   SidebarContent,
@@ -24,6 +26,9 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { UploadReviewButton } from "@/components/upload-review-button";
+import { useEvalStore } from "@/lib/eval-store";
 
 const NAV_ITEMS = [
   { title: "评测运营总览", url: "/" as const, icon: LayoutDashboard },
@@ -100,6 +105,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
   const currentTitle =
     NAV_ITEMS.find((i) => i.url === currentPath)?.title ?? "Maimai 评测运营工作台";
+  const { records, issues, clearAllData } = useEvalStore();
+  const latestDate = records[0]?.date;
+
+  function handleClear() {
+    if (!window.confirm("确定清空当前所有评测记录和问题工单吗？清空后可重新上传表格。")) return;
+    clearAllData();
+    toast.success("已清空全部数据");
+  }
 
   return (
     <SidebarProvider>
@@ -112,9 +125,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               <h1 className="text-sm font-semibold text-foreground">{currentTitle}</h1>
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant="secondary" className="font-mono text-xs">
-                统计周期 2026-11-30
-              </Badge>
+              {latestDate && (
+                <Badge variant="secondary" className="hidden font-mono text-xs sm:inline-flex">
+                  数据日期 {latestDate}
+                </Badge>
+              )}
+              <UploadReviewButton />
+              {(records.length > 0 || issues.length > 0) && (
+                <Button type="button" variant="outline" size="sm" onClick={handleClear}>
+                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                  清空数据
+                </Button>
+              )}
             </div>
           </header>
           <main className="flex-1 p-4 md:p-6">{children}</main>

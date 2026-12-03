@@ -22,8 +22,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
-import { CONSISTENCY_TARGET, DAILY_BRIEF_METRICS, DAILY_SAMPLE_TARGET } from "@/lib/eval-seed";
+import { CONSISTENCY_TARGET, DAILY_SAMPLE_TARGET } from "@/lib/eval-seed";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -61,6 +62,25 @@ function OverviewPage() {
     count: reviewed.filter((r) => r.hasDivergence && r.divergenceReason === reason).length,
   }));
 
+  const scenarioStats = Array.from(
+    records.reduce((map, r) => {
+      const entry = map.get(r.scenario) ?? { sum: 0, count: 0 };
+      entry.sum += r.humanTotal ?? r.machineTotal;
+      entry.count += 1;
+      map.set(r.scenario, entry);
+      return map;
+    }, new Map<string, { sum: number; count: number }>()),
+  ).map(([name, { sum, count }]) => ({
+    name,
+    avgScore: Math.round((sum / count) * 10) / 10,
+    count,
+  }));
+
+  const avgMachineScore =
+    records.length > 0
+      ? Math.round((records.reduce((acc, r) => acc + r.machineTotal, 0) / records.length) * 10) / 10
+      : 0;
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       {/* Header band */}
@@ -70,14 +90,18 @@ function OverviewPage() {
             线上问题评测运营总览
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            前一完整日问答 {DAILY_BRIEF_METRICS.totalQuestions.toLocaleString()} 条 · 机评均分{" "}
-            <span className="font-mono font-medium text-foreground">
-              {DAILY_BRIEF_METRICS.machineAvgScore}
-            </span>{" "}
-            · 平均耗时 {DAILY_BRIEF_METRICS.avgLatencySec}s
+            {records.length > 0 ? (
+              <>
+                当前已导入 {records.length} 条记录 · 待复核 {pendingCount} 条 · 机评均分{" "}
+                <span className="font-mono font-medium text-foreground">{avgMachineScore}</span>
+              </>
+            ) : (
+              "暂无评测数据，请点击右上角上传今日待人工复核表（支持 .xlsx / .xls / .csv）"
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {records.length === 0 && <UploadReviewButton variant="outline" />}
           <Button asChild size="sm">
             <Link to="/review">
               进入人工复核（待复核 {pendingCount}）
@@ -195,36 +219,43 @@ function OverviewPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-sm font-semibold">各场景机评质量得分（11.30 简报）</CardTitle>
+            <CardTitle className="text-sm font-semibold">各场景质量得分分布</CardTitle>
             <CardDescription>
-              重点关注低分场景（知识问答 68.94、设置下发 69.19）的人工复核与 Bad Case 沉淀
+              基于当前已上传记录按场景自动统计平均分（优先取人工评分，未复核取机评分）
             </CardDescription>
           </CardHeader>
           <CardContent className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={DAILY_BRIEF_METRICS.scenarios} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" />
-                <XAxis dataKey="name" tick={{ fontSize: 12 }} stroke="var(--color-muted-foreground)" />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} stroke="var(--color-muted-foreground)" />
-                <Tooltip
-                  formatter={(value: number) => [`${value} 分`, "机评均分"]}
-                  contentStyle={{
-                    backgroundColor: "var(--color-card)",
-                    borderColor: "var(--color-border)",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                  }}
-                />
-                <Bar dataKey="machineScore" radius={[4, 4, 0, 0]} maxBarSize={44}>
-                  {DAILY_BRIEF_METRICS.scenarios.map((entry) => (
-                    <Cell
-                      key={entry.name}
-                      fill={entry.machineScore >= 75 ? "var(--color-chart-1)" : "var(--color-chart-3)"}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            {scenarioStats.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                <p className="text-sm text-muted-foreground">暂无场景统计数据，上传待复核表后自动生成</p>
+                <UploadReviewButton variant="outline" />
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={scenarioStats} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" />
+                  <XAxis dataKey="name" tick={{ fontSize: 12 }} stroke="var(--color-muted-foreground)" />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} stroke="var(--color-muted-foreground)" />
+                  <Tooltip
+                    formatter={(value: number) => [`${value} 分`, "平均分"]}
+                    contentStyle={{
+                      backgroundColor: "var(--color-card)",
+                      borderColor: "var(--color-border)",
+                      borderRadius: "8px",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Bar dataKey="avgScore" radius={[4, 4, 0, 0]} maxBarSize={44}>
+                    {scenarioStats.map((entry) => (
+                      <Cell
+                        key={entry.name}
+                        fill={entry.avgScore >= 75 ? "var(--color-chart-1)" : "var(--color-chart-3)"}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </CardContent>
         </Card>
 
