@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ReviewScoreFields } from "@/components/review-score-fields";
+import { ConversationTranscript } from "@/components/conversation-transcript";
 import {
   Select,
   SelectContent,
@@ -386,56 +387,37 @@ function ReviewWorkbenchPage() {
                   <Button size="sm" variant="outline" onClick={() => void showChineseConversation()} disabled={Boolean(translatingId)}><Languages className="h-4 w-4" />翻译为中文</Button>
                 </div>
               )}
-              {fullConversation ? (
-                <div className="whitespace-pre-wrap text-sm leading-relaxed">{fullConversation}</div>
-              ) : <>
-              {/* Context */}
-              <div>
-                <div className="mb-1.5 text-xs font-semibold text-muted-foreground">
-                  同会话前文上下文
-                </div>
-                <div className="rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                  {shownContext || (chinese ? "未提供上下文中文译文" : "无前文上下文")}
-                </div>
-              </div>
-
-              {/* User Question */}
-              <div>
-                <div className="mb-1.5 text-xs font-semibold text-foreground">当前用户提问</div>
-                <div className="rounded-md border border-primary/25 bg-accent/40 p-3 text-sm font-medium text-foreground">
-                  {shownQuestion || "未提供问题中文译文"}
-                </div>
-              </div>
-
-              {/* Thinking Process */}
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowThinking((v) => !v)}
-                  className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
-                >
-                  Maimai 思考过程与工具链路
-                  {showThinking ? (
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  )}
-                </button>
-                {showThinking && (
-                  <div className="mt-1.5 rounded-md border border-dashed border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                    {current.thinking}
+              <ConversationTranscript
+                conversation={fullConversation}
+                context={shownContext}
+                question={shownQuestion}
+                answer={shownAnswer}
+                emptyContext={chinese ? "未提供上下文中文译文" : "无前文上下文"}
+                emptyQuestion={chinese ? "未提供问题中文译文" : "未提供用户提问"}
+                emptyAnswer={chinese ? "未提供回答中文译文" : "未提供最终回答"}
+                thinking={
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowThinking((value) => !value)}
+                      aria-expanded={showThinking}
+                      className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                    >
+                      Maimai 思考过程与工具链路
+                      {showThinking ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    {showThinking && (
+                      <div className="mt-2 whitespace-pre-wrap rounded-lg border border-dashed border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+                        {current.thinking || "未提供思考过程与工具链路"}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-
-              {/* AI Answer */}
-              <div>
-                <div className="mb-1.5 text-xs font-semibold text-foreground">Maimai 最终回答</div>
-                <div className="rounded-md border border-border bg-card p-3.5 text-sm leading-relaxed text-foreground whitespace-pre-wrap">
-                  {shownAnswer || (chinese ? "未提供回答中文译文" : "未提供最终回答")}
-                </div>
-              </div>
-              </>}
+                }
+              />
             </div>
           </ScrollArea>
         </Card>
