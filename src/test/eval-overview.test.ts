@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { filterOverview, mean, overviewStats } from "@/lib/eval-overview";
+import type { EvalRecord } from "@/lib/eval-types";
+
+const base: EvalRecord = { id: "sample-1", seq: 1, date: "2026-12-07", isVoice: "否", plantName: "电站A", plantStatus: "正常", country: "中国", toolName: "无", toolSuccess: "无", userFeedback: "未评价", fromRecommendation: false, question: "功率查询", thinking: "", answer: "", context: "", scenario: "数据查询", machineScores: { intent: 5, accuracy: 5, clarity: 5, followup: 5, foxRelevance: 5 }, machineTotal: 100, machineConclusion: "通过", machineFailReason: "", reviewStatus: "待复核" };
+
+describe("总览统计", () => {
+  it("机评统计包含待复核记录，人机对照仅统计已复核记录", () => {
+    const stats = overviewStats([base, { ...base, id: "sample-2", reviewStatus: "已复核", humanConclusion: "不通过" }]);
+    expect(stats.machineStats[0]?.avgScore).toBe(100);
+    expect(stats.machineDimensions[0]?.score).toBe(5);
+    expect(stats.comparisons[1]?.count).toBe(1);
+    expect(stats.comparisons.reduce((sum, group) => sum + group.count, 0)).toBe(1);
+  });
+  it("空值不当作零分，待复核与草稿不计入人工均分", () => {
+    expect(mean([undefined, 0, 80])).toBe(40);
+    expect(overviewStats([base]).scenarioStats[0]?.avgScore).toBeUndefined();
+    expect(overviewStats([{ ...base, humanTotal: 90 }]).reviewed).toHaveLength(0);
+  });
+  it("四分制维度归一至五分制，执行不适用不当作零分", () => {
+    const result = overviewStats([{ ...base, reviewStatus: "已复核", humanScoreScale: 4, humanScores: { intent: 4, accuracy: 4, clarity: 4, followup: 4, foxRelevance: 4 }, humanExecutionScores: { tools: "不适用" }, humanTotal: 100 }]);
+    expect(result.answerDimensions[0]?.score).toBe(5);
+    expect(result.executionDimensions[2]?.score).toBeUndefined();
+  });
+  it("搜索与场景、人工结论筛选组合生效", () => {
+    const completed = { ...base, reviewStatus: "已复核" as const, humanConclusion: "不通过" as const };
+    expect(filterOverview([base, completed], "电站A", "数据查询", "不通过")).toEqual([completed]);
+    expect(filterOverview([completed], "其他电站", "全部", "全部")).toHaveLength(0);
+  });
+});

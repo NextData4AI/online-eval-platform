@@ -1,324 +1,100 @@
+import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  CheckCircle2,
-  AlertTriangle,
-  ClipboardCheck,
-  BookMarked,
-  ListChecks,
-  Target,
-} from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { ArrowRight, Download, Search } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { UploadReviewButton } from "@/components/upload-review-button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useEvalStore } from "@/lib/eval-store";
-import { CONSISTENCY_TARGET, DAILY_SAMPLE_TARGET } from "@/lib/eval-seed";
+import { downloadReviewWorkbook } from "@/lib/eval-export";
+import { filterOverview, mean, overviewStats } from "@/lib/eval-overview";
+import { DIMENSION_META } from "@/lib/eval-types";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "评测运营总览 | Maimai 线上问题人工评测运营工作台" },
-      { name: "description", content: "查看人机一致率、每日抽样复核进度、场景质量分布与评测闭环状态。" },
-      { property: "og:title", content: "评测运营总览 | Maimai 线上问题人工评测运营工作台" },
-      { property: "og:description", content: "查看人机一致率、每日抽样复核进度、场景质量分布与评测闭环状态。" },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
-  component: OverviewPage,
+  head: () => ({ meta: [
+    { title: "评测运营总览 | Maimai 线上问题人工评测运营工作台" },
+    { name: "description", content: "查看人工与机评通过率、场景评分、回答质量五维均分、人机对照及会话明细。" },
+    { property: "og:title", content: "评测运营总览 | Maimai 线上问题人工评测运营工作台" },
+    { property: "og:description", content: "查看人工与机评通过率、场景评分、回答质量五维均分、人机对照及会话明细。" },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
+  ] }), component: OverviewPage,
 });
 
-function OverviewPage() {
-  const { records, issues } = useEvalStore();
+function format(value: number | undefined, suffix = "") { return value === undefined ? "—" : `${value}${suffix}`; }
 
-  const reviewed = records.filter((r) => r.reviewStatus === "已复核");
-  const pendingCount = records.length - reviewed.length;
-  const consistentCount = reviewed.filter((r) => !r.hasDivergence).length;
-  const consistencyRate =
-    reviewed.length > 0 ? Math.round((consistentCount / reviewed.length) * 1000) / 10 : 0;
+type ScenarioStat = ReturnType<typeof overviewStats>["machineStats"][number] | ReturnType<typeof overviewStats>["scenarioStats"][number];
+function ScenarioTable({ title, stats }: { title: string; stats: ScenarioStat[] }) {
+  return <section className="min-w-0 border-b border-border pb-4" aria-label={title}>
+    <h3 className="mb-3 text-sm font-semibold">{title}</h3>
+    <Table className="text-xs"><TableHeader><TableRow>
+      {['场景', '已审', '通过', '不通过', '通过率', '均分'].map((name) => <TableHead key={name} className="h-8 whitespace-nowrap text-right first:text-left">{name}</TableHead>)}
+    </TableRow></TableHeader><TableBody>
+      {stats.map((item) => <TableRow key={item.name}><TableCell className="whitespace-nowrap">{item.name}</TableCell><TableCell className="text-right font-mono">{item.count}</TableCell><TableCell className="text-right font-mono text-success">{item.passed}</TableCell><TableCell className="text-right font-mono text-destructive">{item.failed}</TableCell><TableCell className="text-right font-mono">{format(item.passRate, '%')}</TableCell><TableCell className="text-right font-mono">{format(item.avgScore)}</TableCell></TableRow>)}
+      {!stats.length && <TableRow><TableCell colSpan={6} className="h-36 text-center text-muted-foreground">暂无评测数据</TableCell></TableRow>}
+    </TableBody></Table>
+  </section>;
+}
 
-  const humanPassCount = reviewed.filter((r) => (r.finalConclusion ?? r.humanConclusion) === "通过").length;
-  const humanPassRate =
-    reviewed.length > 0 ? Math.round((humanPassCount / reviewed.length) * 1000) / 10 : 0;
-
-  const goodCases = records.filter((r) => r.casePool === "优秀案例").length;
-  const badCases = records.filter((r) => r.casePool === "差案例库").length;
-  const openIssues = issues.filter((i) => i.status !== "已闭环").length;
-
-  const divergenceReasons = ["人工误判", "机评误判", "标准不清", "资料缺失"].map((reason) => ({
-    name: reason,
-    count: reviewed.filter((r) => r.hasDivergence && r.divergenceReason === reason).length,
-  }));
-
-  const scenarioStats = Array.from(
-    reviewed.reduce((map, r) => {
-      if (r.humanTotal === undefined) return map;
-      const entry = map.get(r.scenario) ?? { sum: 0, count: 0 };
-      entry.sum += r.humanTotal;
-      entry.count += 1;
-      map.set(r.scenario, entry);
-      return map;
-    }, new Map<string, { sum: number; count: number }>()),
-  ).map(([name, { sum, count }]) => ({
-    name,
-    avgScore: Math.round((sum / count) * 10) / 10,
-    count,
-  }));
-
-  return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      {/* Header band */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            线上问题评测运营总览
-          </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {records.length > 0 ? (
-              <>
-                当前已导入 {records.length} 条记录 · 待复核 {pendingCount} 条
-              </>
-            ) : (
-              "暂无评测数据，请点击右上角上传今日待人工复核表（支持 .xlsx / .xls / .csv）"
-            )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {records.length === 0 && <UploadReviewButton variant="outline" />}
-          <Button asChild size="sm">
-            <Link to="/review">
-              进入人工复核（待复核 {pendingCount}）
-              <ArrowRight className="ml-1.5 h-4 w-4" />
-            </Link>
-          </Button>
-        </div>
-      </div>
-
-      {/* KPI Row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              人工/机评一致率
-            </CardTitle>
-            <Target className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-2xl font-bold tabular-nums text-foreground">
-                {consistencyRate}%
-              </span>
-              <Badge
-                variant={consistencyRate >= CONSISTENCY_TARGET ? "default" : "secondary"}
-                className="text-[11px]"
-              >
-                目标 ≥ {CONSISTENCY_TARGET}%
-              </Badge>
-            </div>
-            <Progress value={Math.min(consistencyRate, 100)} className="mt-3 h-1.5" />
-            <p className="mt-2 text-xs text-muted-foreground">
-              无分歧 {consistentCount} / 已复核 {reviewed.length} 条
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              今日抽样复核进度
-            </CardTitle>
-            <ClipboardCheck className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-2xl font-bold tabular-nums text-foreground">
-                {reviewed.length}
-              </span>
-              <span className="font-mono text-sm text-muted-foreground">
-                / {DAILY_SAMPLE_TARGET} 条
-              </span>
-            </div>
-            <Progress
-              value={Math.min((reviewed.length / DAILY_SAMPLE_TARGET) * 100, 100)}
-              className="mt-3 h-1.5"
-            />
-            <p className="mt-2 text-xs text-muted-foreground">
-              当前批次待复核 {pendingCount} 条 · 人工通过率 {humanPassRate}%
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              好坏案例沉淀
-            </CardTitle>
-            <BookMarked className="h-4 w-4 text-success" />
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-baseline gap-3">
-              <div>
-                <span className="font-mono text-2xl font-bold tabular-nums text-success">
-                  {goodCases}
-                </span>
-                <span className="ml-1 text-xs text-muted-foreground">优秀</span>
-              </div>
-              <span className="text-muted-foreground">/</span>
-              <div>
-                <span className="font-mono text-2xl font-bold tabular-nums text-destructive">
-                  {badCases}
-                </span>
-                <span className="ml-1 text-xs text-muted-foreground">差案例</span>
-              </div>
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              优秀案例反哺黄金评测集 · 差案例进入回归测试集
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              问题闭环跟踪
-            </CardTitle>
-            <ListChecks className="h-4 w-4 text-warning" />
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-2xl font-bold tabular-nums text-foreground">
-                {openIssues}
-              </span>
-              <span className="text-xs text-muted-foreground">条待闭环</span>
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              总问题 {issues.length} 条 · 已闭环 {issues.length - openIssues} 条
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Charts Row */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold">各场景质量得分分布</CardTitle>
-            <CardDescription>
-              按已完成人工复核的记录统计各场景人工平均分
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="h-64">
-            {scenarioStats.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-                <p className="text-sm text-muted-foreground">暂无人工评分统计数据</p>
-                <UploadReviewButton variant="outline" />
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={scenarioStats} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" />
-                  <XAxis dataKey="name" tick={{ fontSize: 12 }} stroke="var(--color-muted-foreground)" />
-                  <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} stroke="var(--color-muted-foreground)" />
-                  <Tooltip
-                    formatter={(value: number) => [`${value} 分`, "平均分"]}
-                    contentStyle={{
-                      backgroundColor: "var(--color-card)",
-                      borderColor: "var(--color-border)",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Bar dataKey="avgScore" radius={[4, 4, 0, 0]} maxBarSize={44}>
-                    {scenarioStats.map((entry) => (
-                      <Cell
-                        key={entry.name}
-                        fill={entry.avgScore >= 75 ? "var(--color-chart-1)" : "var(--color-chart-3)"}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold">人机分歧归因分布</CardTitle>
-            <CardDescription>按四类标准原因归类，定位评测器优化方向</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {divergenceReasons.map((item) => {
-              const totalDiv = divergenceReasons.reduce((acc, cur) => acc + cur.count, 0);
-              const pct = totalDiv > 0 ? Math.round((item.count / totalDiv) * 100) : 0;
-              return (
-                <div key={item.name} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-foreground">{item.name}</span>
-                    <span className="font-mono text-muted-foreground">
-                      {item.count} 条 ({pct}%)
-                    </span>
-                  </div>
-                  <Progress value={pct} className="h-1.5" />
-                </div>
-              );
-            })}
-            <div className="pt-2">
-              <Button asChild variant="outline" size="sm" className="w-full">
-                <Link to="/divergence">查看人机分歧处理表</Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Workflow Pipeline Summary */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold">评测运营闭环流转</CardTitle>
-          <CardDescription>严格对齐团队评测运营框架：独立打分 → 缺口分流 → 人机对照 → 案例沉淀 → 回归闭环</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 md:grid-cols-5">
-            {[
-              { step: "01", title: "抽样与独立人工评测", desc: "按五维度独立打分，先不看机评结论", link: "/review" as const, status: `${reviewed.length}/${records.length}` },
-              { step: "02", title: "资料/能力缺口分流", desc: "缺文档/FAQ交文档工程师，缺能力交产品", link: "/issues" as const, status: `${issues.filter((i) => i.missingType).length} 项缺口` },
-              { step: "03", title: "人机对照与分歧仲裁", desc: "对照机评五维，分歧项咨询售后/质量", link: "/divergence" as const, status: `一致率 ${consistencyRate}%` },
-              { step: "04", title: "好坏案例沉淀", desc: "高分入黄金评测集，差案例入回归集", link: "/cases" as const, status: `${goodCases + badCases} 案例` },
-              { step: "05", title: "问题修复与复测闭环", desc: "跟踪负责人、措施、计划日与复测证据", link: "/issues" as const, status: `${issues.filter((i) => i.status === "已闭环").length} 已闭环` },
-            ].map((node) => (
-              <Link
-                key={node.step}
-                to={node.link}
-                className="group rounded-lg border border-border bg-muted/30 p-3 transition-colors hover:border-primary/40 hover:bg-accent/40"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-semibold text-primary">{node.step}</span>
-                  <Badge variant="outline" className="font-mono text-[10px]">
-                    {node.status}
-                  </Badge>
-                </div>
-                <div className="mt-2 text-xs font-semibold text-foreground group-hover:text-primary">
-                  {node.title}
-                </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{node.desc}</p>
-              </Link>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+function DimensionChart({ title, data, machine = false }: { title: string; data: Array<{ name: string; score: number | undefined }>; machine?: boolean }) {
+  const hasScores = data.some((item) => item.score !== undefined);
+  return <section className="min-w-0 border-b border-border pb-4" aria-label={title}>
+    <h3 className="text-sm font-semibold">{title}<span className="ml-2 text-xs font-normal text-muted-foreground">（0–5 分）</span></h3>
+    <div className="mt-4 h-56">
+      {!hasScores ? <div className="flex h-full items-center justify-center text-sm text-muted-foreground">暂无评分数据</div> : <ResponsiveContainer width="100%" height="100%"><BarChart data={data} margin={{ top: 22, right: 8, left: -28, bottom: 16 }}>
+        <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
+        <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} tickFormatter={(name: string) => name === "与FOX平台关联度" ? "FOX关联度" : name === "问题后续逻辑" ? "后续逻辑" : name} axisLine={false} tickLine={false} />
+        <YAxis domain={[0, 5]} ticks={[0, 2, 5]} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+        <Tooltip cursor={{ fill: "var(--muted)" }} contentStyle={{ background: "var(--card)", borderColor: "var(--border)", color: "var(--foreground)", borderRadius: 6 }} formatter={(value: number) => [`${value} / 5`, '平均分']} />
+        <Bar dataKey="score" fill={machine ? "var(--chart-3)" : "var(--info)"} radius={[4, 4, 0, 0]} maxBarSize={70}><LabelList dataKey="score" position="top" fill="var(--foreground)" fontSize={11} /></Bar>
+      </BarChart></ResponsiveContainer>}
     </div>
-  );
+  </section>;
+}
+
+function OverviewPage() {
+  const { records } = useEvalStore();
+  const [query, setQuery] = useState("");
+  const [scenario, setScenario] = useState("全部");
+  const [status, setStatus] = useState("全部");
+  const [page, setPage] = useState(1);
+  const stats = overviewStats(records);
+  const reviewed = stats.reviewed;
+  const humanPassed = reviewed.filter((record) => record.humanConclusion === "通过").length;
+  const machinePassed = records.filter((record) => record.machineConclusion === "通过").length;
+  const consistent = reviewed.filter((record) => record.humanConclusion === record.machineConclusion).length;
+  const dates = records.map((record) => record.date).filter(Boolean).sort();
+  const visible = filterOverview(records, query, scenario, status);
+  const pageCount = Math.max(1, Math.ceil(visible.length / 50));
+  const currentPage = Math.min(page, pageCount);
+  const rows = visible.slice((currentPage - 1) * 50, currentPage * 50);
+  const kpis = [
+    { label: "审核会话", value: records.length, unit: "条", detail: `已复核 ${reviewed.length} / 待复核 ${records.length - reviewed.length}`, tone: "text-foreground" },
+    { label: "人工通过率", value: reviewed.length ? Math.round(humanPassed / reviewed.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${humanPassed} / 不通过 ${reviewed.length - humanPassed}`, tone: "text-info" },
+    { label: "人工均分", value: mean(reviewed.map((record) => record.humanTotal)), unit: "分", detail: "满分 100 · 已复核", tone: "text-foreground" },
+    { label: "机评通过率", value: records.length ? Math.round(machinePassed / records.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${machinePassed} / 共 ${records.length} 条`, tone: "text-foreground" },
+    { label: "机评均分", value: mean(records.map((record) => record.machineTotal)), unit: "分", detail: "满分 100 · 全部会话", tone: "text-foreground" },
+    { label: "人机结论一致率", value: reviewed.length ? Math.round(consistent / reviewed.length * 1000) / 10 : undefined, unit: "%", detail: `一致 ${consistent} / 已复核 ${reviewed.length} 条`, tone: "text-success" },
+  ];
+
+  return <div className="mx-auto max-w-[1440px] space-y-6">
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div><p className="mb-1 font-mono text-[10px] text-muted-foreground">MAIMAI · ONLINE EVALUATION</p><h2 className="text-2xl font-semibold">线上问题评测运营总览</h2><p className="mt-1 text-xs text-muted-foreground">{records.length ? `对话日期 ${dates[0]} — ${dates.at(-1)} · 共 ${records.length} 条会话` : '暂无评测数据'}</p></div>
+      <div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => downloadReviewWorkbook(visible)} disabled={!visible.length}><Download className="mr-1.5 h-3.5 w-3.5" />导出表格</Button><Button asChild variant="outline" size="sm"><Link to="/review">人工复核<ArrowRight className="ml-1.5 h-3.5 w-3.5" /></Link></Button></div>
+    </div>
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+      {kpis.map((kpi) => <div key={kpi.label} className="min-w-0 rounded-lg border border-border bg-card p-3.5"><p className="text-xs text-muted-foreground">{kpi.label}</p><p className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${kpi.tone}`}>{format(kpi.value)}<span className="ml-1 text-xs font-normal text-foreground">{kpi.unit}</span></p><p className="mt-2 text-[11px] text-muted-foreground">{kpi.detail}</p></div>)}
+    </div>
+    <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2"><ScenarioTable title="各场景机评结果" stats={stats.machineStats} /><ScenarioTable title="各场景人工评结果" stats={stats.scenarioStats} /><DimensionChart title="回答质量五维机评均分" data={stats.machineDimensions} machine /><DimensionChart title="回答质量五维人工评分" data={stats.answerDimensions} /></div>
+    <section className="border-b border-border pb-5" aria-label="机评与人工结论对照"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">机评与人工结论对照</h3><Button asChild variant="ghost" size="sm"><Link to="/divergence">人机分歧处理<ArrowRight className="ml-1.5 h-3.5 w-3.5" /></Link></Button></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{stats.comparisons.map((group) => <div key={group.name} className="rounded-md bg-muted/60 p-3"><p className="text-xs text-muted-foreground">{group.name}</p><p className={`mt-2 font-mono text-2xl font-semibold ${group.tone}`}>{group.count}<span className="ml-2 text-xs font-normal text-muted-foreground">{reviewed.length ? Math.round(group.count / reviewed.length * 1000) / 10 : 0}%</span></p></div>)}</div></section>
+    <section className="min-w-0" aria-label="会话明细">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-semibold">会话明细 <span className="font-mono text-xs font-normal text-muted-foreground">{visible.length} / {records.length}</span></h3><div className="flex w-full flex-wrap gap-2 sm:w-auto"><div className="relative min-w-0 flex-1 sm:w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="搜索会话" placeholder="搜索问题、国家、电站、原因…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} className="pl-8" /></div><Select value={scenario} onValueChange={(value) => { setScenario(value); setPage(1); }}><SelectTrigger className="w-36" aria-label="场景筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部场景</SelectItem>{stats.scenarios.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select><Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}><SelectTrigger className="w-32" aria-label="人工状态筛选"><SelectValue /></SelectTrigger><SelectContent>{['全部', '待复核', '已复核', '通过', '不通过'].map((name) => <SelectItem key={name} value={name}>{name === '全部' ? '全部状态' : name}</SelectItem>)}</SelectContent></Select></div></div>
+      <Table className="min-w-[980px] table-fixed text-xs"><TableHeader><TableRow><TableHead className="w-10">#</TableHead><TableHead className="w-20">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead className="w-auto">问题（中文 / 原文）</TableHead>{DIMENSION_META.map((dimension) => <TableHead key={dimension.key} className="w-14 text-center text-[10px]">{dimension.label === '与FOX平台关联度' ? 'FOX关联度' : dimension.label === '问题后续逻辑' ? '后续逻辑' : dimension.label}</TableHead>)}<TableHead className="w-14 text-center">人工</TableHead><TableHead className="w-14 text-center">机评</TableHead><TableHead className="w-24">结论</TableHead></TableRow></TableHeader><TableBody>
+        {rows.map((record) => <TableRow key={record.id}><TableCell className="font-mono text-muted-foreground">{record.seq}</TableCell><TableCell className="font-mono text-muted-foreground">{record.date.slice(5)}</TableCell><TableCell>{record.scenario}</TableCell><TableCell><p className="line-clamp-2 break-words font-medium" title={record.translatedQuestion || record.question}>{record.translatedQuestion || record.question}</p>{record.translatedQuestion && <p className="mt-1 line-clamp-1 text-[10px] text-muted-foreground">{record.question}</p>}</TableCell>{DIMENSION_META.map((dimension) => <TableCell key={dimension.key} className="text-center font-mono">{record.reviewStatus === '已复核' ? format(record.humanScores?.[dimension.key]) : '—'}</TableCell>)}<TableCell className="text-center font-mono">{record.reviewStatus === '已复核' ? format(record.humanTotal) : '—'}</TableCell><TableCell className="text-center font-mono">{record.machineTotal}</TableCell><TableCell><div className="flex flex-col items-start gap-1"><Badge variant="secondary" className={`whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px] ${record.reviewStatus !== '已复核' ? 'text-muted-foreground' : record.humanConclusion === '通过' ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'}`}>{record.reviewStatus === '已复核' ? `人工${record.humanConclusion ?? '未填写'}` : '待人工复核'}</Badge><Badge variant="secondary" className={`whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px] ${record.machineConclusion === '通过' ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'}`}>机评{record.machineConclusion}</Badge></div></TableCell></TableRow>)}
+        {!rows.length && <TableRow><TableCell colSpan={12} className="h-32 text-center text-muted-foreground">{records.length ? '没有匹配的会话' : '暂无会话记录'}</TableCell></TableRow>}
+      </TableBody></Table>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">人工维度保留原分制 · 每页 50 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
+    </section>
+  </div>;
 }

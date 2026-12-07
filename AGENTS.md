@@ -35,3 +35,4 @@ use the editor.
 - Read translated conversation fields separately from original fields and never present untranslated source text as a Chinese translation.
 - Translate only after the user opens Chinese conversation details, consume Gateway text streams to completion on the server, and cache completed translations on the existing record to avoid repeated inference on reload.
 - Keep case-curation eligibility and patches in the browser-safe eval-curation module; the divergence page opens curation only after saving adjudication so case selection follows the persisted final conclusion.
+- Keep overview aggregation and filtering in the browser-safe eval-overview module; exclude drafts and missing scores from human averages and normalize mixed score scales for dimension charts.
