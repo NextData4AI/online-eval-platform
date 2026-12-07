@@ -22,6 +22,15 @@ describe("总览统计", () => {
     expect(result.answerDimensions[0]?.score).toBe(5);
     expect(result.executionDimensions[2]?.score).toBeUndefined();
   });
+  it("待审核仅显示待复核会话", () => {
+    const completed: EvalRecord = { ...base, id: "completed", reviewStatus: "已复核" };
+    expect(filterOverview([base, completed], "", "全部", "待复核")).toEqual([base]);
+  });
+  it("已审核仅显示已复核会话，不按通过结论区分", () => {
+    const passed: EvalRecord = { ...base, id: "passed", reviewStatus: "已复核", humanConclusion: "通过" };
+    const failed: EvalRecord = { ...base, id: "failed", reviewStatus: "已复核", humanConclusion: "不通过" };
+    expect(filterOverview([base, passed, failed], "", "全部", "已复核")).toEqual([passed, failed]);
+  });
   it("搜索与场景、人工结论筛选组合生效", () => {
     const completed = { ...base, reviewStatus: "已复核" as const, humanConclusion: "不通过" as const };
     expect(filterOverview([base, completed], "电站A", "数据查询", "不通过")).toEqual([completed]);
