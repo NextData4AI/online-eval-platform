@@ -4,14 +4,11 @@ import { useServerFn } from "@tanstack/react-start";
 import { translateConversation } from "@/lib/eval-translation.functions";
 import { toast } from "sonner";
 import {
-  CheckCircle2,
-  XCircle,
   ChevronDown,
   ChevronUp,
   Mic,
   ThumbsDown,
   ThumbsUp,
-  BookMarked,
   Send,
   Save,
   Download,
@@ -86,10 +83,6 @@ function ReviewWorkbenchPage() {
   const [missingType, setMissingType] = useState<MissingContentType>("缺硬件资料/APP用户手册");
   const [failReason, setFailReason] = useState("");
 
-  // Post-review case curation state
-  const [badWhy, setBadWhy] = useState("");
-  const [badImprove, setBadImprove] = useState("");
-
   const filtered = records.filter((r) =>
     statusFilter === "全部" ? true : r.reviewStatus === statusFilter,
   );
@@ -108,8 +101,6 @@ function ReviewWorkbenchPage() {
       current.reviewDraft?.missingType ?? current.missingType ?? "缺硬件资料/APP用户手册",
     );
     setFailReason(current.reviewDraft?.failReason ?? current.humanFailReason ?? "");
-    setBadWhy(current.badCaseWhy ?? "");
-    setBadImprove(current.badCaseHowToImprove ?? "");
     setShowThinking(false);
   }, [current?.id]);
 
@@ -231,27 +222,6 @@ function ReviewWorkbenchPage() {
     }
 
     toast.success("已提交独立人工评分");
-  }
-
-  function handleCurateCase(pool: "优秀案例" | "差案例库") {
-    if (!current) return;
-    if (pool === "差案例库" && (!badWhy.trim() || !badImprove.trim())) {
-      toast.error("沉淀至差案例库需填写「为什么差」和「怎样才算好」");
-      return;
-    }
-    updateRecord(current.id, {
-      casePool: pool,
-      ...(pool === "优秀案例"
-        ? { addedToGolden: true }
-        : {
-            badCaseWhy: badWhy.trim(),
-            badCaseHowToImprove: badImprove.trim(),
-            addedToRegression: true,
-          }),
-    });
-    toast.success(
-      pool === "优秀案例" ? "已沉淀至优秀案例（黄金评测集）" : "已沉淀至差案例库并加入回归测试集",
-    );
   }
 
   return (
@@ -554,60 +524,7 @@ function ReviewWorkbenchPage() {
                 </Button>
               </div>
 
-              {isReviewed && (
-                <div className="space-y-3 border-t border-border pt-4">
-                  {/* Case Curation */}
-                  <div className="space-y-2 rounded-md border border-border p-3">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-xs font-semibold">
-                        <BookMarked className="h-3.5 w-3.5 text-primary" /> 沉淀至好坏案例集
-                      </span>
-                      {current.casePool && (
-                        <Badge variant="outline" className="text-[10px]">
-                          已入库：{current.casePool}
-                        </Badge>
-                      )}
-                    </div>
-                    {conclusion === "不通过" ? (
-                      <div className="space-y-2">
-                        <Textarea
-                          value={badWhy}
-                          onChange={(e) => setBadWhy(e.target.value)}
-                          placeholder="为什么差？（简述核心缺陷）"
-                          rows={2}
-                          className="text-xs"
-                        />
-                        <Textarea
-                          value={badImprove}
-                          onChange={(e) => setBadImprove(e.target.value)}
-                          placeholder="怎样才算好？（期望的理想回答或处理方式）"
-                          rows={2}
-                          className="text-xs"
-                        />
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          className="w-full"
-                          onClick={() => handleCurateCase("差案例库")}
-                        >
-                          <XCircle className="mr-1.5 h-3.5 w-3.5" />
-                          收入差案例库并加入回归测试集
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-full"
-                        onClick={() => handleCurateCase("优秀案例")}
-                      >
-                        <CheckCircle2 className="mr-1.5 h-3.5 w-3.5 text-success" />
-                        收入优秀案例（反哺黄金评测集）
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
+
             </div>
           </ScrollArea>
         </Card>

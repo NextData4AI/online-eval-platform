@@ -34,3 +34,4 @@ use the editor.
 - Keep answer and execution scores separate, persist each record's human score scale, and normalize totals by applicable weights so legacy imports and non-applicable execution dimensions remain comparable.
 - Read translated conversation fields separately from original fields and never present untranslated source text as a Chinese translation.
 - Translate only after the user opens Chinese conversation details, consume Gateway text streams to completion on the server, and cache completed translations on the existing record to avoid repeated inference on reload.
+- Keep case-curation eligibility and patches in the browser-safe eval-curation module; the divergence page opens curation only after saving adjudication so case selection follows the persisted final conclusion.

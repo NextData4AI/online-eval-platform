@@ -52,7 +52,7 @@ function CasesPage() {
           {badCases.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                暂无差案例，请在「人工复核工作台」中将不通过样本沉淀入库。
+                暂无差案例。
               </CardContent>
             </Card>
           ) : (
@@ -107,7 +107,7 @@ function CasesPage() {
           {goodCases.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                暂无优秀案例，请在「人工复核工作台」中将通过且高分的样本收入黄金评测集。
+                暂无优秀案例。
               </CardContent>
             </Card>
           ) : (

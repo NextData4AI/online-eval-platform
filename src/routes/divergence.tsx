@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Target } from "lucide-react";
+import { AlertTriangle, BookMarked, CheckCircle2, Target } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEvalStore } from "@/lib/eval-store";
+import { buildCaseCuration, canCurateCase } from "@/lib/eval-curation";
 import { CONSISTENCY_TARGET } from "@/lib/eval-seed";
 import { DIMENSION_META, EXECUTION_META, type DivergenceReason, type EvalConclusion } from "@/lib/eval-types";
 
@@ -35,6 +38,30 @@ function DivergencePage() {
     reviewed.length > 0 ? Math.round((consistentCount / reviewed.length) * 1000) / 10 : 0;
 
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [curationId, setCurationId] = useState<string | null>(null);
+  const [badWhy, setBadWhy] = useState("");
+  const [badImprove, setBadImprove] = useState("");
+  const curationRecord = records.find((record) => record.id === curationId);
+
+  function openCuration(id: string) {
+    const record = records.find((record) => record.id === id);
+    if (!record) return;
+    setBadWhy(record.badCaseWhy ?? record.humanFailReason ?? "");
+    setBadImprove(record.badCaseHowToImprove ?? "");
+    setCurationId(id);
+  }
+
+  function saveCuration() {
+    if (!curationRecord) return;
+    const patch = buildCaseCuration(curationRecord, badWhy, badImprove);
+    if (typeof patch === "string") {
+      toast.error(patch);
+      return;
+    }
+    updateRecord(curationRecord.id, patch);
+    setCurationId(null);
+    toast.success(patch.casePool === "优秀案例" ? "已收入优秀案例并加入黄金评测集" : "已收入差案例库并加入回归测试集");
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -212,10 +239,13 @@ function DivergencePage() {
                         className="h-8 w-full"
                         onClick={() => {
                           updateRecord(item.id, {
+                            divergenceReason: item.divergenceReason ?? "机评误判",
+                            finalConclusion: item.finalConclusion ?? item.humanConclusion ?? "不通过",
                             divergenceConsultNote: noteVal,
                             divergenceResolved: true,
                           });
                           toast.success(`已保存 ${item.id} 的分歧裁定`);
+                          if (!item.casePool) openCuration(item.id);
                         }}
                       >
                         保存并确认最终裁定
@@ -230,12 +260,37 @@ function DivergencePage() {
                     rows={2}
                     className="text-xs"
                   />
+                  {canCurateCase(item) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                      <span className="text-xs text-muted-foreground">{item.casePool ? `已入库：${item.casePool}` : "尚未沉淀至案例集"}</span>
+                      {!item.casePool && <Button variant="outline" size="sm" onClick={() => openCuration(item.id)}><BookMarked className="mr-1.5 h-3.5 w-3.5" />沉淀至好坏案例集</Button>}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             );
           })
         )}
       </div>
+      <Dialog open={Boolean(curationRecord && canCurateCase(curationRecord))} onOpenChange={(open) => { if (!open) setCurationId(null); }}>
+        <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg">
+          <DialogHeader>
+            <DialogTitle className="pr-6">是否沉淀至好坏案例集？</DialogTitle>
+            <DialogDescription>已完成分歧裁定 · {curationRecord?.id} · 最终结论：{curationRecord?.finalConclusion}</DialogDescription>
+          </DialogHeader>
+          <p className="break-words text-sm text-foreground">{curationRecord?.question}</p>
+          {curationRecord?.finalConclusion === "不通过" && (
+            <div className="space-y-3">
+              <div className="space-y-1.5"><Label htmlFor="case-why">为什么差</Label><Textarea id="case-why" value={badWhy} onChange={(event) => setBadWhy(event.target.value)} rows={3} /></div>
+              <div className="space-y-1.5"><Label htmlFor="case-improve">怎样才算好</Label><Textarea id="case-improve" value={badImprove} onChange={(event) => setBadImprove(event.target.value)} rows={3} /></div>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setCurationId(null)}>暂不沉淀</Button>
+            <Button variant={curationRecord?.finalConclusion === "不通过" ? "destructive" : "default"} onClick={saveCuration} className="h-auto min-h-9 whitespace-normal"><BookMarked className="mr-1.5 h-4 w-4 shrink-0" />{curationRecord?.finalConclusion === "不通过" ? "收入差案例库并加入回归测试集" : "收入优秀案例并加入黄金评测集"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
