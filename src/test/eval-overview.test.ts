@@ -31,6 +31,10 @@ describe("总览统计", () => {
     const failed: EvalRecord = { ...base, id: "failed", reviewStatus: "已复核", humanConclusion: "不通过" };
     expect(filterOverview([base, passed, failed], "", "全部", "已复核")).toEqual([passed, failed]);
   });
+  it("全部状态同时显示待审核与已审核会话", () => {
+    const completed: EvalRecord = { ...base, id: "completed", reviewStatus: "已复核" };
+    expect(filterOverview([base, completed], "", "全部", "全部")).toEqual([base, completed]);
+  });
   it("搜索与场景、人工结论筛选组合生效", () => {
     const completed = { ...base, reviewStatus: "已复核" as const, humanConclusion: "不通过" as const };
     expect(filterOverview([base, completed], "电站A", "数据查询", "不通过")).toEqual([completed]);
