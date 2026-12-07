@@ -25,7 +25,6 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
@@ -106,7 +105,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const currentTitle =
     NAV_ITEMS.find((i) => i.url === currentPath)?.title ?? "Maimai 评测运营工作台";
   const { records, issues, clearAllData } = useEvalStore();
-  const latestDate = records[0]?.date;
 
   function handleClear() {
     if (!window.confirm("确定清空当前所有评测记录和问题工单吗？清空后可重新上传表格。")) return;
@@ -125,11 +123,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <h1 className="text-sm font-semibold text-foreground">{currentTitle}</h1>
             </div>
             <div className="flex items-center gap-2">
-              {latestDate && (
-                <Badge variant="secondary" className="hidden font-mono text-xs sm:inline-flex">
-                  数据日期 {latestDate}
-                </Badge>
-              )}
               <UploadReviewButton />
               {(records.length > 0 || issues.length > 0) && (
                 <Button type="button" variant="outline" size="sm" onClick={handleClear}>
