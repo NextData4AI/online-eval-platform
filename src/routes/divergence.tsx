@@ -1,27 +1,25 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { AlertTriangle, BookMarked, CheckCircle2, Target } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AlertTriangle, BookMarked, CheckCircle2 } from "lucide-react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEvalStore } from "@/lib/eval-store";
 import { buildCaseCuration, canCurateCase } from "@/lib/eval-curation";
-import { CONSISTENCY_TARGET } from "@/lib/eval-seed";
 import { DIMENSION_META, EXECUTION_META, type DivergenceReason, type EvalConclusion } from "@/lib/eval-types";
 
 export const Route = createFileRoute("/divergence")({
   head: () => ({
     meta: [
       { title: "人机分歧处理 | Maimai 线上问题人工评测运营工作台" },
-      { name: "description", content: "管理人机分歧样本、售后质量咨询记录与一致率追踪。" },
+      { name: "description", content: "管理人机分歧样本、售后质量咨询记录与最终裁定。" },
       { property: "og:title", content: "人机分歧处理 | Maimai 线上问题人工评测运营工作台" },
-      { property: "og:description", content: "管理人机分歧样本、售后质量咨询记录与一致率追踪。" },
+      { property: "og:description", content: "管理人机分歧样本、售后质量咨询记录与最终裁定。" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -33,9 +31,6 @@ function DivergencePage() {
   const { records, updateRecord } = useEvalStore();
   const reviewed = records.filter((r) => r.reviewStatus === "已复核");
   const divergent = reviewed.filter((r) => r.hasDivergence);
-  const consistentCount = reviewed.length - divergent.length;
-  const consistencyRate =
-    reviewed.length > 0 ? Math.round((consistentCount / reviewed.length) * 1000) / 10 : 0;
 
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [curationId, setCurationId] = useState<string | null>(null);
@@ -65,33 +60,6 @@ function DivergencePage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Target className="h-4 w-4 text-primary" />
-                人工/机评一致率进度
-              </CardTitle>
-              <CardDescription className="mt-1">
-                一致率 = 无分歧数 / 总已复核案例数，达到 {CONSISTENCY_TARGET}% 后推进全量机评
-              </CardDescription>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-3xl font-bold tabular-nums text-foreground">
-                {consistencyRate}%
-              </span>
-              <span className="text-xs text-muted-foreground">
-                （无分歧 {consistentCount} / 已复核 {reviewed.length}）
-              </span>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <Progress value={Math.min(consistencyRate, 100)} className="h-2" />
-        </CardContent>
-      </Card>
-
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-foreground">
