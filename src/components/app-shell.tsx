@@ -85,12 +85,12 @@ function AppSidebar() {
       {!collapsed && (
         <SidebarFooter className="border-t border-sidebar-border p-3">
           <div className="rounded-md bg-muted/60 p-2.5 text-xs">
-            <div className="flex items-center justify-between font-medium text-foreground">
-              <span>全量机评准入线</span>
-              <span className="font-mono text-primary">≥ 80%</span>
+            <div className="flex items-center justify-between gap-2 font-medium text-foreground">
+              <span>当前角色</span>
+              <span className="font-mono text-primary">运营 admin</span>
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              人工/机评一致率达标后推进全量机评
+              可查看总览与分歧裁定，并沉淀案例与问题工单
             </p>
           </div>
         </SidebarFooter>
