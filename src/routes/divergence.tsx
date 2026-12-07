@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEvalStore } from "@/lib/eval-store";
 import { CONSISTENCY_TARGET } from "@/lib/eval-seed";
-import { DIMENSION_META, type DivergenceReason, type EvalConclusion } from "@/lib/eval-types";
+import { DIMENSION_META, EXECUTION_META, type DivergenceReason, type EvalConclusion } from "@/lib/eval-types";
 
 export const Route = createFileRoute("/divergence")({
   head: () => ({
@@ -109,7 +109,41 @@ function DivergencePage() {
                       <div className="mt-1 font-mono text-sm font-semibold text-foreground">
                         {item.humanTotal} 分 · {item.humanConclusion}
                       </div>
-                      <p className="mt-1 text-muted-foreground">{item.humanFailReason || "无备注"}</p>
+                      <div className="mt-3 grid grid-cols-1 gap-2 border-t border-border pt-3 sm:grid-cols-2">
+                        {DIMENSION_META.map((dimension) => (
+                          <div key={dimension.key} className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">{dimension.label}</span>
+                            <span className="shrink-0 font-mono font-semibold text-foreground">
+                              {item.humanScores?.[dimension.key] ?? "—"} / {item.humanScoreScale ?? 5}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      {item.humanExecutionScores && (
+                        <div className="mt-3 space-y-2 border-t border-border pt-3">
+                          <div className="flex items-center justify-between gap-2 font-medium">
+                            <span>执行质量</span>
+                            <span className="font-mono">{item.humanExecutionTotal ?? "—"} / 100</span>
+                          </div>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {EXECUTION_META.map((dimension) => {
+                              const score = item.humanExecutionScores?.[dimension.key];
+                              return (
+                                <div key={dimension.key} className="flex items-center justify-between gap-2">
+                                  <span className="text-muted-foreground">{dimension.label}</span>
+                                  <span className="shrink-0 font-mono font-semibold text-foreground">
+                                    {typeof score === "number" ? `${score} / ${item.humanScoreScale ?? 5}` : score ?? "—"}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      <p className="mt-3 whitespace-pre-wrap break-words text-muted-foreground">
+                        <span className="font-medium text-foreground">人工不通过理由：</span>
+                        {item.humanFailReason || "无备注"}
+                      </p>
                     </div>
                     <div className="rounded-md bg-muted/50 p-3 text-xs">
                       <div className="font-medium text-muted-foreground">机评评分</div>
