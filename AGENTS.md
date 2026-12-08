@@ -34,7 +34,6 @@ use the editor.
 - Keep answer and execution scores separate, persist each record's human score scale, and normalize totals by applicable weights so legacy imports and non-applicable execution dimensions remain comparable.
 - Read translated conversation fields separately from original fields and never present untranslated source text as a Chinese translation.
 - Translate only after the user opens Chinese conversation details, consume Gateway text streams to completion on the server, and cache completed translations on the existing record to avoid repeated inference on reload.
-- Keep case-curation eligibility and patches in the browser-safe eval-curation module; the divergence page opens curation only after saving adjudication so case selection follows the persisted final conclusion.
 - Keep overview aggregation and filtering in the browser-safe eval-overview module; exclude drafts and missing scores from human averages and normalize mixed score scales for dimension charts.
 - Keep annotation-mode locking, human–machine relation, dataset placement and evaluator-accuracy stats in the browser-safe eval-dataset module; relation and placement are derived on read, never stored, so they cannot drift from the saved conclusions.
 - Persist explicit dataset selections separately from derived placement in eval-dataset, and share one selector across post-review and dataset detail flows; legacy inferred placement is never treated as a manual selection.
