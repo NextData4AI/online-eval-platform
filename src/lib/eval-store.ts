@@ -69,6 +69,16 @@ export function useEvalStore() {
     notifyStoreUpdated();
   }, []);
 
+  /** 一次写入多条会话的修改，用于批量入队与移出队列。 */
+  const patchRecords = useCallback((patches: Map<string, Partial<EvalRecord>>) => {
+    const next = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []).map((record) => {
+      const patch = patches.get(record.id);
+      return patch ? { ...record, ...patch } : record;
+    });
+    window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+    notifyStoreUpdated();
+  }, []);
+
   const clearAllData = useCallback(() => {
     window.localStorage.removeItem(RECORDS_KEY);
     window.localStorage.removeItem(ISSUES_KEY);
@@ -81,6 +91,7 @@ export function useEvalStore() {
     hydrated,
     importRecords,
     updateRecord,
+    patchRecords,
     clearAllData,
   };
 }

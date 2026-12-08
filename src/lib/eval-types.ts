@@ -15,6 +15,8 @@ export type CasePoolType = "优秀案例" | "差案例库";
 
 export type AnnotationMode = "快速模式" | "独立模式";
 
+export type QueueSource = "手动添加" | "反馈/高风险" | "低分" | "高分" | "分层抽样";
+
 export type MachineRelation = "正确放行" | "正确识别" | "漏判" | "误判";
 
 export interface FiveDimScores {
@@ -114,6 +116,10 @@ export interface EvalRecord {
   // 标注模式：提交时记录；提交前看过机评的会话只能按快速模式标注
   annotationMode?: AnnotationMode;
   machineRevealed?: boolean;
+  // 抽样入队：只有被抽中的会话才进入标注队列
+  inQueue?: boolean;
+  queueSource?: QueueSource;
+  queueSignals?: string[];
   // 回归测试候选集
   regressionCandidate?: boolean;
   expectedBehavior?: string;

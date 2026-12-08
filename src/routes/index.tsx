@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Download, Search } from "lucide-react";
+import { ArrowRight, Download, ListPlus, Search } from "lucide-react";
+import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox";
+import { AutoSampleDialog } from "@/components/auto-sample-dialog";
+import { isQueued } from "@/lib/eval-sampling";
+import type { EvalRecord } from "@/lib/eval-types";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -55,7 +60,9 @@ function DimensionChart({ title, data, machine = false }: { title: string; data:
 }
 
 function OverviewPage() {
-  const { records } = useEvalStore();
+  const { records, patchRecords } = useEvalStore();
+  const [queueFilter, setQueueFilter] = useState("全部");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [scenario, setScenario] = useState("全部");
   const [conclusion, setConclusion] = useState("全部");
@@ -67,12 +74,41 @@ function OverviewPage() {
   const consistent = reviewed.filter((record) => record.humanConclusion === record.machineConclusion).length;
   const calibration = calibrationStats(records);
   const dates = records.map((record) => record.date).filter(Boolean).sort();
-  const visible = filterMachineOverview(records, query, scenario, conclusion);
+  const visible = filterMachineOverview(records, query, scenario, conclusion).filter((record) => queueFilter === "全部" || isQueued(record) === (queueFilter === "已入队"));
   const pageCount = Math.max(1, Math.ceil(visible.length / 50));
   const currentPage = Math.min(page, pageCount);
   const rows = visible.slice((currentPage - 1) * 50, currentPage * 50);
+  const queued = records.filter(isQueued);
+  // 只有还没开始标注的抽样会话可以移出队列，已标注和有草稿的保留。
+  const removable = (record: EvalRecord) => record.inQueue === true && record.reviewStatus !== "已复核" && !record.reviewDraft;
+  const selectable = (record: EvalRecord) => !isQueued(record) || removable(record);
+  const chosen = records.filter((record) => selected.has(record.id));
+  const toAdd = chosen.filter((record) => !isQueued(record));
+  const toRemove = chosen.filter(removable);
+  const pageSelectable = rows.filter(selectable);
+  const pageChecked = pageSelectable.length > 0 && pageSelectable.every((record) => selected.has(record.id));
+  function toggle(id: string, on: boolean) {
+    const next = new Set(selected);
+    if (on) next.add(id); else next.delete(id);
+    setSelected(next);
+  }
+  function togglePage(on: boolean) {
+    const next = new Set(selected);
+    for (const record of pageSelectable) { if (on) next.add(record.id); else next.delete(record.id); }
+    setSelected(next);
+  }
+  function addSelected() {
+    patchRecords(new Map(toAdd.map((record) => [record.id, { inQueue: true, queueSource: "手动添加" as const, queueSignals: [] }])));
+    toast.success(`已添加 ${toAdd.length} 条到标注队列`);
+    setSelected(new Set());
+  }
+  function removeSelected() {
+    patchRecords(new Map(toRemove.map((record) => [record.id, { inQueue: false }])));
+    toast.success(`已将 ${toRemove.length} 条移出标注队列`);
+    setSelected(new Set());
+  }
   const kpis = [
-    { label: "标注会话", value: records.length, unit: "条", detail: `已标注 ${reviewed.length} / 待标注 ${records.length - reviewed.length}`, tone: "text-foreground" },
+    { label: "标注队列", value: queued.length, unit: "条", detail: `已标注 ${reviewed.length} / 待标注 ${queued.length - reviewed.length}`, tone: "text-foreground" },
     { label: "人工通过率", value: reviewed.length ? Math.round(humanPassed / reviewed.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${humanPassed} / 不通过 ${reviewed.length - humanPassed}`, tone: "text-info" },
     { label: "人工均分", value: mean(reviewed.map((record) => record.humanTotal)), unit: "分", detail: "满分 100 · 已标注", tone: "text-foreground" },
     { label: "机评通过率", value: records.length ? Math.round(machinePassed / records.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${machinePassed} / 共 ${records.length} 条`, tone: "text-foreground" },
@@ -97,24 +133,35 @@ function OverviewPage() {
           <div className="relative min-w-0 flex-1 sm:w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="搜索问题" placeholder="搜索问题" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} className="pl-8" /></div>
           <Select value={scenario} onValueChange={(value) => { setScenario(value); setPage(1); }}><SelectTrigger className="w-36" aria-label="场景筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部场景</SelectItem>{stats.scenarios.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
           <Select value={conclusion} onValueChange={(value) => { setConclusion(value); setPage(1); }}><SelectTrigger className="w-32" aria-label="机评结论筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部结论</SelectItem><SelectItem value="通过">通过</SelectItem><SelectItem value="不通过">不通过</SelectItem></SelectContent></Select>
+          <Select value={queueFilter} onValueChange={(value) => { setQueueFilter(value); setPage(1); }}><SelectTrigger className="w-32" aria-label="入队状态筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部会话</SelectItem><SelectItem value="未入队">未入队</SelectItem><SelectItem value="已入队">已入队</SelectItem></SelectContent></Select>
         </div>
       </div>
-      <Table className="min-w-[1320px] table-fixed text-xs">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">
+        <p className="text-xs text-muted-foreground">{selected.size ? <>已勾选 <span className="font-mono font-semibold text-foreground">{selected.size}</span> 条</> : "勾选会话后可手动加入标注队列，或用自动抽样按规则批量选取。"}<span className="ml-2">队列中 {queued.length} 条 · 未入队 {records.length - queued.length} 条</span></p>
+        <div className="flex flex-wrap gap-2">
+          {toRemove.length > 0 && <Button variant="outline" size="sm" onClick={removeSelected}>移出队列（{toRemove.length}）</Button>}
+          <Button size="sm" disabled={!toAdd.length} onClick={addSelected}><ListPlus className="mr-1.5 h-3.5 w-3.5" />添加到标注队列{toAdd.length ? `（${toAdd.length}）` : ""}</Button>
+          <AutoSampleDialog records={records} onConfirm={(picks) => { patchRecords(new Map(picks.map((pick) => [pick.id, { inQueue: true, queueSource: pick.source, queueSignals: pick.signals }]))); setSelected(new Set()); }} />
+        </div>
+      </div>
+      <Table className="min-w-[1480px] table-fixed text-xs">
         <TableHeader><TableRow>
-          <TableHead className="w-24">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead className="w-72">问题（中文 / 原文）</TableHead>
+          <TableHead className="w-10"><Checkbox aria-label="勾选本页全部可选会话" checked={pageChecked} disabled={!pageSelectable.length} onCheckedChange={(value) => togglePage(value === true)} /></TableHead><TableHead className="w-24">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead className="w-72">问题（中文 / 原文）</TableHead>
           {DIMENSION_META.map((dimension) => <TableHead key={dimension.key} className="w-20 text-center" title={`${dimension.label}权重 ${dimension.weightLabel}`}>{dimension.label === "与FOX平台关联度" ? "FOX关联度" : dimension.label === "问题后续逻辑" ? "后续逻辑" : dimension.label}</TableHead>)}
-          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-56">机评不通过理由</TableHead>
+          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-56">机评不通过理由</TableHead><TableHead className="w-32">标注队列</TableHead>
         </TableRow></TableHeader>
         <TableBody>
-          {rows.map((record) => <TableRow key={record.id}>
+          {rows.map((record, index) => <TableRow key={record.id} data-state={selected.has(record.id) ? "selected" : undefined}>
+            <TableCell><Checkbox aria-label={`勾选第 ${(currentPage - 1) * 50 + index + 1} 行会话`} checked={selected.has(record.id)} disabled={!selectable(record)} onCheckedChange={(value) => toggle(record.id, value === true)} /></TableCell>
             <TableCell className="whitespace-nowrap font-mono text-muted-foreground">{record.date}</TableCell><TableCell>{record.scenario}</TableCell>
             <TableCell><span className="line-clamp-2 break-words font-medium" title={record.translatedQuestion || record.question}>{record.translatedQuestion || record.question}</span>{record.translatedQuestion && <span className="mt-1 line-clamp-1 text-[10px] text-muted-foreground">{record.question}</span>}</TableCell>
             {DIMENSION_META.map((dimension) => <TableCell key={dimension.key} className="text-center font-mono">{record.machineScores[dimension.key]}</TableCell>)}
             <TableCell className="text-center font-mono font-medium">{record.machineTotal}</TableCell>
             <TableCell><Badge variant="secondary" className={`whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px] ${record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>{record.machineConclusion}</Badge></TableCell>
             <TableCell><span className="line-clamp-2 break-words text-muted-foreground" title={record.machineFailReason}>{record.machineConclusion === "不通过" ? record.machineFailReason || "—" : "—"}</span></TableCell>
+            <TableCell>{!isQueued(record) ? <span className="text-muted-foreground">未入队</span> : <div className="space-y-0.5"><Badge variant="secondary" className="whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px]">{record.reviewStatus === "已复核" ? "已标注" : "待标注"}</Badge>{record.inQueue && record.queueSource && <p className="line-clamp-2 text-[10px] text-muted-foreground" title={record.queueSignals?.join("、")}>{record.queueSource}{record.queueSource === "反馈/高风险" && record.queueSignals?.length ? `：${record.queueSignals.join("、")}` : ""}</p>}</div>}</TableCell>
           </TableRow>)}
-          {!rows.length && <TableRow><TableCell colSpan={11} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}
+          {!rows.length && <TableRow><TableCell colSpan={13} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}
         </TableBody>
       </Table>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">机评维度为 0–5 分 · 机器评分为百分制 · 每页 50 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
