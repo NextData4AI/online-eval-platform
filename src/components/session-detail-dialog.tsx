@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Languages, LoaderCircle } from "lucide-react";
+import { Languages, ListPlus, LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { ModeBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
 import { datasetPlacement } from "@/lib/eval-dataset";
+import { isQueued } from "@/lib/eval-sampling";
 import { ConversationTranscript } from "@/components/conversation-transcript";
 import { translateConversation } from "@/lib/eval-translation.functions";
 import { useEvalStore } from "@/lib/eval-store";
@@ -220,6 +221,13 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
             {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">人机关系 <RelationBadge relation={placement?.relation} /></span>}
           </div>
           {reviewed && <div className="pt-1"><PlacementChips record={record} /></div>}
+          {machineOnly && <div className="pt-2">
+            <Button size="sm" disabled={isQueued(record)} onClick={() => {
+              if (isQueued(record)) return;
+              updateRecord(record.id, { inQueue: true, queueSource: "手动添加", queueSignals: [] });
+              toast.success("已添加到标注队列");
+            }}><ListPlus className="mr-1.5 h-4 w-4" />{isQueued(record) ? "已在标注队列" : "添加到标注队列"}</Button>
+          </div>}
         </DialogHeader>
 
         <div className="min-w-0 space-y-5 p-4 sm:p-6">
