@@ -24,7 +24,7 @@ import {
 
 const NAV_ITEMS = [
   { title: "评测运营总览", url: "/" as const, icon: LayoutDashboard },
-  { title: "标注队列", url: "/review" as const, icon: ClipboardCheck },
+  { title: "人工标注队列", url: "/review" as const, icon: ClipboardCheck },
   { title: "评测数据集", url: "/cases" as const, icon: Database },
 ];
 
