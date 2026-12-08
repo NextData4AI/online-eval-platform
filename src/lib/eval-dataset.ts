@@ -1,6 +1,26 @@
 import type { AnnotationMode, EvalConclusion, EvalRecord, MachineRelation } from "./eval-types";
 
 export type DatasetView = "全部" | "Goodcase" | "Badcase" | "回归" | "校准";
+export type DatasetSelection = Exclude<DatasetView, "全部">;
+export const DATASET_OPTIONS: Array<{ key: DatasetSelection; label: string }> = [
+  { key: "Goodcase", label: "Goodcase 库" },
+  { key: "Badcase", label: "Badcase 库" },
+  { key: "回归", label: "回归测试候选集" },
+  { key: "校准", label: "评测器校准集" },
+];
+
+export function canChooseDataset(record: EvalRecord, choice: DatasetSelection): boolean {
+  if (!recordRelation(record)) return false;
+  if (choice === "Goodcase") return record.humanConclusion === "通过";
+  if (choice === "Badcase") return record.humanConclusion === "不通过";
+  if (choice === "校准") return record.annotationMode === "独立模式";
+  return true;
+}
+
+export function datasetSelectionPatch(record: EvalRecord, choices: DatasetSelection[]): Partial<EvalRecord> {
+  const datasetSelections = [...new Set(choices)].filter((choice) => canChooseDataset(record, choice));
+  return { datasetSelections, regressionCandidate: datasetSelections.includes("回归") };
+}
 export type RegressionStatus = "已入回归集" | "待补充" | "可选" | "已移出";
 
 /** 以人工结论为基准，判断机评是否判断正确。 */
@@ -28,17 +48,17 @@ export function datasetPlacement(record: EvalRecord) {
   const relation = recordRelation(record);
   if (!relation || !record.humanConclusion) return undefined;
   const bad = record.humanConclusion === "不通过";
-  // Badcase 默认进入回归候选，可手动移出；Goodcase 需手动加入。
-  const candidate = bad ? record.regressionCandidate !== false : record.regressionCandidate === true;
+  const selected = (record.datasetSelections ?? []).filter((choice) => canChooseDataset(record, choice));
+  const candidate = selected.includes("回归");
   const ready = candidate && Boolean(record.expectedBehavior?.trim()) && Boolean(record.passCriteria?.trim());
   const regression: RegressionStatus = ready ? "已入回归集" : candidate ? "待补充" : bad ? "已移出" : "可选";
   return {
     relation,
-    pool: bad ? ("Badcase" as const) : ("Goodcase" as const),
+    pool: selected.includes(bad ? "Badcase" : "Goodcase") ? (bad ? ("Badcase" as const) : ("Goodcase" as const)) : undefined,
     candidate,
     regression,
     // 只有独立模式的标注才是正式的评测器校准数据。
-    calibration: record.annotationMode === "独立模式",
+    calibration: selected.includes("校准"),
   };
 }
 

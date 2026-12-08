@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { calibrationStats, canAnnotateIndependently, datasetPlacement, inDataset, machineRelation, pendingMode } from "@/lib/eval-dataset";
+import { calibrationStats, canAnnotateIndependently, datasetSelectionPatch, datasetPlacement, inDataset, machineRelation, pendingMode } from "@/lib/eval-dataset";
 import type { EvalRecord } from "@/lib/eval-types";
+import * as XLSX from "xlsx";
+import { createReviewWorkbook } from "@/lib/eval-export";
+import { parseReviewFile } from "@/lib/eval-import";
 
 const base: EvalRecord = { id: "s1", seq: 1, date: "2026-12-08", isVoice: "否", plantName: "电站A", plantStatus: "正常", country: "中国", toolName: "无", toolSuccess: "无", userFeedback: "未评价", fromRecommendation: false, question: "功率查询", thinking: "", answer: "", context: "", scenario: "数据查询", machineScores: { intent: 5, accuracy: 5, clarity: 5, followup: 5, foxRelevance: 5 }, machineTotal: 100, machineConclusion: "通过", machineFailReason: "", reviewStatus: "待复核" };
 const done = (patch: Partial<EvalRecord>): EvalRecord => ({ ...base, reviewStatus: "已复核", ...patch });
@@ -20,6 +23,14 @@ describe("人机评测关系", () => {
 });
 
 describe("数据集流转", () => {
+  it("人工数据集选择经导出再导入后保留，未选择仍为空", async () => {
+    const record = done({ humanConclusion: "通过", annotationMode: "独立模式", humanScores: { intent: 4, accuracy: 4, clarity: 4, followup: 4, foxRelevance: 4 }, datasetSelections: ["Goodcase", "回归", "校准"] });
+    const workbook = createReviewWorkbook([record, { ...record, id: "empty", datasetSelections: [] }]);
+    const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const records = await parseReviewFile({ arrayBuffer: async () => buffer } as File);
+    expect(records[0]?.datasetSelections).toEqual(["Goodcase", "回归", "校准"]);
+    expect(records[1]?.datasetSelections).toEqual([]);
+  });
   it("本期只允许未提前看过机评的待标注会话进行独立标注", () => {
     expect(canAnnotateIndependently(base)).toBe(true);
     expect(canAnnotateIndependently({ ...base, machineRevealed: true })).toBe(false);
@@ -30,24 +41,36 @@ describe("数据集流转", () => {
     expect(inDataset(done({ humanConclusion: "通过" }), "全部")).toBe(true);
     expect(inDataset({ ...base, inQueue: true }, "全部")).toBe(false);
   });
-  it("人工结论决定 Goodcase / Badcase，与机评和模式无关", () => {
-    expect(datasetPlacement(done({ humanConclusion: "通过", machineConclusion: "不通过", annotationMode: "快速模式" }))?.pool).toBe("Goodcase");
-    expect(datasetPlacement(done({ humanConclusion: "不通过", annotationMode: "独立模式" }))?.pool).toBe("Badcase");
+  it("标注后不自动进入任何数据集，包括历史自动归类记录", () => {
+    for (const record of [done({ humanConclusion: "通过", annotationMode: "独立模式" }), done({ humanConclusion: "不通过", regressionCandidate: true, expectedBehavior: "正确回答", passCriteria: "满足标准" })]) {
+      expect(inDataset(record, "全部")).toBe(true);
+      for (const view of ["Goodcase", "Badcase", "回归", "校准"] as const) expect(inDataset(record, view)).toBe(false);
+    }
   });
-  it("Badcase 默认进回归候选，Goodcase 为可选", () => {
-    expect(datasetPlacement(done({ humanConclusion: "不通过" }))?.regression).toBe("待补充");
-    expect(datasetPlacement(done({ humanConclusion: "通过" }))?.regression).toBe("可选");
-    expect(datasetPlacement(done({ humanConclusion: "通过", regressionCandidate: true }))?.candidate).toBe(true);
-    expect(datasetPlacement(done({ humanConclusion: "不通过", regressionCandidate: false }))?.regression).toBe("已移出");
+  it("只归入人工选中的数据集，可多选且可移除", () => {
+    const record = done({ humanConclusion: "通过", annotationMode: "独立模式" });
+    const selected = { ...record, ...datasetSelectionPatch(record, ["Goodcase", "回归", "校准"]) };
+    expect(inDataset(selected, "Goodcase")).toBe(true);
+    expect(inDataset(selected, "回归")).toBe(true);
+    expect(inDataset(selected, "校准")).toBe(true);
+    expect(inDataset(selected, "Badcase")).toBe(false);
+    const removed = { ...selected, ...datasetSelectionPatch(selected, []) };
+    expect(datasetPlacement(removed)?.pool).toBeUndefined();
+    expect(inDataset(removed, "回归")).toBe(false);
+    expect(inDataset(removed, "校准")).toBe(false);
   });
-  it("补齐预期行为和通过标准后才进入回归集", () => {
-    expect(datasetPlacement(done({ humanConclusion: "不通过", expectedBehavior: "应先确认型号" }))?.regression).toBe("待补充");
-    expect(datasetPlacement(done({ humanConclusion: "不通过", expectedBehavior: "应先确认型号", passCriteria: "回答包含型号确认" }))?.regression).toBe("已入回归集");
+  it("好坏案例遵守人工结论，校准选择保留原有资格限制", () => {
+    const pass = done({ humanConclusion: "通过", annotationMode: "快速模式" });
+    expect(datasetSelectionPatch(pass, ["Goodcase", "Badcase", "校准"])).toEqual({ datasetSelections: ["Goodcase"], regressionCandidate: false });
+    const fail = done({ humanConclusion: "不通过", annotationMode: "独立模式" });
+    expect(datasetSelectionPatch(fail, ["Goodcase", "Badcase", "校准"])).toEqual({ datasetSelections: ["Badcase", "校准"], regressionCandidate: false });
+    expect(datasetSelectionPatch(base, ["回归"])).toEqual({ datasetSelections: [], regressionCandidate: false });
   });
-  it("只有独立模式进入评测器校准集，四种关系都算", () => {
-    expect(datasetPlacement(done({ humanConclusion: "通过", annotationMode: "独立模式" }))?.calibration).toBe(true);
-    expect(datasetPlacement(done({ humanConclusion: "不通过", annotationMode: "快速模式" }))?.calibration).toBe(false);
-    expect(datasetPlacement(done({ humanConclusion: "不通过" }))?.calibration).toBe(false);
+  it("人工选择回归候选后补齐两项才进入回归 Dataset", () => {
+    const record = done({ humanConclusion: "不通过", datasetSelections: ["回归"] });
+    expect(datasetPlacement(record)?.regression).toBe("待补充");
+    expect(datasetPlacement({ ...record, expectedBehavior: "确认型号" })?.regression).toBe("待补充");
+    expect(datasetPlacement({ ...record, expectedBehavior: "确认型号", passCriteria: "包含型号确认" })?.regression).toBe("已入回归集");
   });
   it("提交前看过机评的会话只能按快速模式标注", () => {
     expect(pendingMode({ ...base, machineRevealed: true }, "独立模式")).toBe("快速模式");

@@ -17,6 +17,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { PlacementChips, RelationBadge } from "@/components/annotation-badges";
+import { DatasetSelector } from "@/components/dataset-selector";
 import { canAnnotateIndependently, recordRelation } from "@/lib/eval-dataset";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -86,6 +87,7 @@ function ReviewWorkbenchPage() {
   const [materialSufficient, setMaterialSufficient] = useState<boolean>(true);
   const [missingType, setMissingType] = useState<MissingContentType>("缺硬件资料/APP用户手册");
   const [failReason, setFailReason] = useState("");
+  const [chooseDatasetId, setChooseDatasetId] = useState<string | null>(null);
 
   const filtered = records.filter((r) =>
     statusFilter === "全部" ? true : r.reviewStatus === statusFilter,
@@ -227,6 +229,7 @@ function ReviewWorkbenchPage() {
       ...(materialSufficient ? {} : { missingType }),
     };
     updateRecord(current.id, patch);
+    setChooseDatasetId(current.id);
 
     toast.success(`已提交 · 人机关系：${conclusion === current.machineConclusion ? (conclusion === "通过" ? "正确放行" : "正确识别") : conclusion === "通过" ? "误判" : "漏判"}`);
   }
@@ -423,8 +426,9 @@ function ReviewWorkbenchPage() {
                     <div className="flex items-center gap-2 text-xs"><span className="font-semibold">人机比对</span><RelationBadge relation={relation} /></div>
                     {pendingCount > 0 && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={goToNextPending}>下一条待标注<ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">人工 {current.humanConclusion} · 机评 {current.machineConclusion}。已自动归入：</p>
+                  <p className="text-[11px] text-muted-foreground">人工 {current.humanConclusion} · 机评 {current.machineConclusion}</p>
                   <PlacementChips record={current} />
+                  <Button size="sm" variant="outline" onClick={() => setChooseDatasetId(current.id)}>选择数据集</Button>
                 </section>
               )}
               {machineVisible && (
@@ -562,6 +566,7 @@ function ReviewWorkbenchPage() {
           </ScrollArea>
         </Card>
       </div>
+      {chooseDatasetId === current.id && <DatasetSelector key={current.id} record={current} onClose={() => setChooseDatasetId(null)} />}
     </div>
   );
 }

@@ -19,15 +19,16 @@ export function ModeBadge({ mode }: { mode: AnnotationMode | undefined }) {
   return <Badge variant="outline" className="whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px]">{mode === "独立模式" ? "独立" : "快速"}</Badge>;
 }
 
-/** 已标注会话自动流向的数据集。 */
+/** 已标注会话经人工选择的数据集。 */
 export function PlacementChips({ record }: { record: EvalRecord }) {
   const placement = datasetPlacement(record);
   if (!placement) return null;
   const chips = [
-    `${placement.pool} 库`,
+    placement.pool ? `${placement.pool} 库` : "",
     placement.regression === "已入回归集" ? "回归 Dataset" : placement.regression === "待补充" ? "回归测试候选集 · 待补充" : "",
     placement.calibration ? "评测器校准集" : "",
   ].filter(Boolean);
+  if (!chips.length) return <span className="text-xs text-muted-foreground">尚未选择数据集</span>;
   return (
     <div className="flex flex-wrap gap-1.5" aria-label="数据集去向">
       {chips.map((chip) => <Badge key={chip} variant="secondary" className="rounded-sm px-1.5 py-0.5 text-[10px] font-normal">{chip}</Badge>)}

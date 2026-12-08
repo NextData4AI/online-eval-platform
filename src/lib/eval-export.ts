@@ -47,7 +47,7 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
     for (const header of ["人工评分满分", ...EXECUTION_META.map((dim) => `执行-${dim.label}`), "执行质量人工评分（100分）"])
       if (!headers.includes(header)) headers.push(header);
   }
-  for (const header of ["人工标注模式", "人机评测关系", "数据集去向", "回归预期行为", "回归通过标准"])
+  for (const header of ["人工标注模式", "人机评测关系", "数据集去向", "人工选择数据集", "回归预期行为", "回归通过标准"])
     if (!headers.includes(header)) headers.push(header);
   const rows = records.map((record) => {
     const scores = record.reviewDraft?.scores ?? record.humanScores ?? {};
@@ -114,8 +114,9 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
     row["人工标注模式"] = placement ? record.annotationMode ?? "" : "";
     row["人机评测关系"] = placement?.relation ?? "";
     row["数据集去向"] = placement
-      ? [`${placement.pool} 库`, placement.regression === "已入回归集" ? "回归 Dataset" : placement.regression === "待补充" ? "回归测试候选集" : "", placement.calibration ? "评测器校准集" : ""].filter(Boolean).join("、")
+      ? [placement.pool ? `${placement.pool} 库` : "", placement.regression === "已入回归集" ? "回归 Dataset" : placement.regression === "待补充" ? "回归测试候选集" : "", placement.calibration ? "评测器校准集" : ""].filter(Boolean).join("、")
       : "";
+    row["人工选择数据集"] = (record.datasetSelections ?? []).join("、");
     row["回归预期行为"] = record.expectedBehavior ?? "";
     row["回归通过标准"] = record.passCriteria ?? "";
     if (record.translatedConversation) row["中文翻译对话记录"] = record.translatedConversation;

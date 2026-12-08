@@ -17,9 +17,9 @@ export const Route = createFileRoute("/cases")({
   head: () => ({
     meta: [
       { title: "评测数据集 | Maimai 评测运营平台" },
-      { name: "description", content: "按人工结论与标注模式自动沉淀 Goodcase、Badcase、回归测试候选集和评测器校准集。" },
+      { name: "description", content: "查看已标注会话，手动选择 Goodcase、Badcase、回归测试候选集和评测器校准集。" },
       { property: "og:title", content: "评测数据集 | Maimai 评测运营平台" },
-      { property: "og:description", content: "按人工结论与标注模式自动沉淀 Goodcase、Badcase、回归测试候选集和评测器校准集。" },
+      { property: "og:description", content: "查看已标注会话，手动选择 Goodcase、Badcase、回归测试候选集和评测器校准集。" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -36,7 +36,7 @@ const VIEWS: Array<{ key: DatasetView; label: string; hint: string }> = [
   { key: "Goodcase", label: "Goodcase 库", hint: "人工结论通过" },
   { key: "Badcase", label: "Badcase 库", hint: "人工结论不通过" },
   { key: "回归", label: "回归测试候选集", hint: "用于优化 AI 助手" },
-  { key: "校准", label: "评测器校准集", hint: "仅独立模式标注" },
+  { key: "校准", label: "评测器校准集", hint: "人工选择的校准样本" },
 ];
 
 function EvaluationDatasetPage() {
@@ -49,7 +49,7 @@ function EvaluationDatasetPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const scenarios = Array.from(new Set(records.map((record) => record.scenario)));
   const visible = filterOverview(records, query, scenario, status).filter((record) => inDataset(record, view) && (relation === "全部" || datasetPlacement(record)?.relation === relation));
-  const calibration = calibrationStats(records);
+  const calibration = calibrationStats(records.filter((record) => inDataset(record, "校准")));
   const regressionReady = records.filter((record) => datasetPlacement(record)?.regression === "已入回归集").length;
   const selectedRecord = records.find((record) => record.id === selectedId) ?? null;
 
@@ -59,7 +59,6 @@ function EvaluationDatasetPage() {
         <div>
           <p className="mb-1 font-mono text-[10px] text-muted-foreground">EVALUATION DATASET</p>
           <h2 className="text-2xl font-semibold">评测数据集</h2>
-          <p className="mt-1 text-xs text-muted-foreground">标注完成后自动归类：人工结论决定好坏案例，独立模式的标注进入评测器校准集</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => downloadReviewWorkbook(visible)} disabled={!visible.length}>
           <Download className="mr-1.5 h-3.5 w-3.5" />导出数据集
@@ -82,7 +81,7 @@ function EvaluationDatasetPage() {
 
       {view === "校准" && (
         <section className="rounded-lg border border-border bg-card p-4" aria-label="评测器准确性">
-          <h3 className="text-sm font-semibold">评测器准确性<span className="ml-2 text-xs font-normal text-muted-foreground">仅统计独立模式标注，共 {calibration.total} 条</span></h3>
+          <h3 className="text-sm font-semibold">评测器准确性<span className="ml-2 text-xs font-normal text-muted-foreground">校准样本共 {calibration.total} 条</span></h3>
           <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
             {[
               { label: "准确率", value: calibration.accuracy === undefined ? "—" : `${calibration.accuracy}%` },
@@ -94,7 +93,6 @@ function EvaluationDatasetPage() {
               { label: "误判", value: calibration.counts.误判 },
             ].map((item) => <div key={item.label} className="rounded-md bg-muted/60 p-3"><p className="text-[11px] text-muted-foreground">{item.label}</p><p className="mt-1 font-mono text-lg font-semibold">{item.value}</p></div>)}
           </div>
-          <p className="mt-3 text-[11px] text-muted-foreground">快速模式已标注 {calibration.fastTotal} 条，人机一致率 {calibration.fastAgreement === undefined ? "—" : `${calibration.fastAgreement}%`}（仅作参考，不计入正式统计）</p>
         </section>
       )}
 
@@ -128,7 +126,7 @@ function EvaluationDatasetPage() {
                   <TableCell>{view === "回归" ? <Badge variant={placement?.regression === "已入回归集" ? "default" : "secondary"}>{placement?.regression === "已入回归集" ? "已入回归集" : "待补充"}</Badge> : <Badge variant={isReviewed ? "default" : "secondary"}>{isReviewed ? "已标注" : "待标注"}</Badge>}</TableCell>
                 </TableRow>;
               })}
-              {!visible.length && <TableRow><TableCell colSpan={9} className="h-40 text-center text-muted-foreground">{!records.length ? "暂无评测数据，请先上传评测表" : view === "全部" ? "没有匹配的数据" : "这个数据集还没有会话，完成标注后会自动归入"}</TableCell></TableRow>}
+              {!visible.length && <TableRow><TableCell colSpan={9} className="h-40 text-center text-muted-foreground">{!records.length ? "暂无评测数据，请先上传评测表" : view === "全部" ? "没有匹配的数据" : "暂无已选择的会话"}</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>

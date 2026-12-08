@@ -10,12 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { ModeBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
 import { datasetPlacement } from "@/lib/eval-dataset";
+import { DatasetSelector } from "@/components/dataset-selector";
 import { isQueued } from "@/lib/eval-sampling";
 import { ConversationTranscript } from "@/components/conversation-transcript";
 import { translateConversation } from "@/lib/eval-translation.functions";
@@ -117,17 +117,13 @@ function RegressionSection({ record }: { record: EvalRecord }) {
     setExpected(record.expectedBehavior ?? "");
     setCriteria(record.passCriteria ?? "");
   }, [record.id, record.expectedBehavior, record.passCriteria]);
-  if (!placement) return null;
+  if (!placement?.candidate) return null;
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-label="回归测试">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold">回归测试候选集</h3>
-          <p className="mt-1 text-xs text-muted-foreground">{placement.pool === "Badcase" ? "Badcase 默认作为候选，非典型样本可移出。" : "Goodcase 可按需加入，作为典型样本。"}补充预期行为和通过标准后进入回归 Dataset。</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Label htmlFor={`regression-${record.id}`} className="text-xs">加入候选集</Label>
-          <Switch id={`regression-${record.id}`} checked={placement.candidate} onCheckedChange={(checked) => updateRecord(record.id, { regressionCandidate: checked })} />
+          <p className="mt-1 text-xs text-muted-foreground">补充预期行为和通过标准</p>
         </div>
       </div>
       {placement.candidate && (
@@ -150,10 +146,12 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
   const [language, setLanguage] = useState<ConversationLanguage>("原文");
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
+  const [choosingDataset, setChoosingDataset] = useState(false);
 
   useEffect(() => {
     setLanguage("原文");
     setTranslationError("");
+    setChoosingDataset(false);
   }, [record?.id]);
 
   if (!record) return null;
@@ -220,7 +218,7 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
             {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">标注模式 <ModeBadge mode={record.annotationMode} /></span>}
             {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">人机关系 <RelationBadge relation={placement?.relation} /></span>}
           </div>
-          {reviewed && <div className="pt-1"><PlacementChips record={record} /></div>}
+          {reviewed && <div className="flex flex-wrap items-center gap-3 pt-1"><PlacementChips record={record} /><Button size="sm" variant="outline" onClick={() => setChoosingDataset(true)}>选择数据集</Button></div>}
           {machineOnly && <div className="pt-2">
             <Button size="sm" disabled={isQueued(record)} onClick={() => {
               if (isQueued(record)) return;
@@ -281,6 +279,7 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
           </section>
         </div>
       </DialogContent>
+      {reviewed && choosingDataset && <DatasetSelector key={record.id} record={record} onClose={() => setChoosingDataset(false)} />}
     </Dialog>
   );
 }
