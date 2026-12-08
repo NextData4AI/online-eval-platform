@@ -19,6 +19,11 @@ export function pendingMode(record: EvalRecord, queueMode: AnnotationMode): Anno
   return record.machineRevealed ? "快速模式" : queueMode;
 }
 
+/** 当前独立标注入口不接受已完成或已提前看过机评的记录，避免污染校准数据。 */
+export function canAnnotateIndependently(record: EvalRecord): boolean {
+  return record.reviewStatus !== "已复核" && !record.machineRevealed;
+}
+
 export function datasetPlacement(record: EvalRecord) {
   const relation = recordRelation(record);
   if (!relation || !record.humanConclusion) return undefined;
