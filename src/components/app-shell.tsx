@@ -5,9 +5,7 @@ import {
   ClipboardCheck,
   Database,
   Sparkles,
-  Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
 import {
   Sidebar,
   SidebarContent,
@@ -23,8 +21,6 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { Button } from "@/components/ui/button";
-import { useEvalStore } from "@/lib/eval-store";
 
 const NAV_ITEMS = [
   { title: "评测运营总览", url: "/" as const, icon: LayoutDashboard },
@@ -99,13 +95,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
   const currentTitle =
     NAV_ITEMS.find((i) => i.url === currentPath)?.title ?? "Maimai 评测运营平台";
-  const { records, clearAllData } = useEvalStore();
-
-  function handleClear() {
-    if (!window.confirm("确定清空当前所有评测记录和标注结果吗？清空后可重新上传表格。")) return;
-    clearAllData();
-    toast.success("已清空全部数据");
-  }
 
   return (
     <SidebarProvider>
@@ -116,14 +105,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-3">
               <SidebarTrigger />
               <h1 className="text-sm font-semibold text-foreground">{currentTitle}</h1>
-            </div>
-            <div className="flex items-center gap-2">
-              {records.length > 0 && (
-                <Button type="button" variant="outline" size="sm" onClick={handleClear}>
-                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                  清空数据
-                </Button>
-              )}
             </div>
           </header>
           <main className="flex-1 p-4 md:p-6">{children}</main>
