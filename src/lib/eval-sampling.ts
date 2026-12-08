@@ -20,6 +20,11 @@ export function isQueued(record: EvalRecord): boolean {
   return record.inQueue === true || record.reviewStatus === "已复核" || Boolean(record.reviewDraft);
 }
 
+/** 总览单选、全选和批量入队只接受未入队会话。 */
+export function canSelectForQueue(record: EvalRecord): boolean {
+  return !isQueued(record);
+}
+
 /** 已完成优先；入队或有草稿为待标注，其余为未标注。 */
 export function annotationStatus(record: EvalRecord): "已标注" | "待标注" | "未标注" {
   if (record.reviewStatus === "已复核") return "已标注";

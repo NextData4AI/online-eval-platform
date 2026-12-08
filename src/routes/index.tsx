@@ -4,9 +4,8 @@ import { ListPlus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AutoSampleDialog } from "@/components/auto-sample-dialog";
-import { annotationStatus, isQueued, samplingLabels } from "@/lib/eval-sampling";
+import { annotationStatus, canSelectForQueue, isQueued, samplingLabels } from "@/lib/eval-sampling";
 import { SessionDetailDialog } from "@/components/session-detail-dialog";
-import type { EvalRecord } from "@/lib/eval-types";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -79,15 +78,13 @@ function OverviewPage() {
   const currentPage = Math.min(page, pageCount);
   const rows = visible.slice((currentPage - 1) * 50, currentPage * 50);
   const queued = records.filter(isQueued);
-  // 只有还没开始标注的抽样会话可以移出队列，已标注和有草稿的保留。
-  const removable = (record: EvalRecord) => record.inQueue === true && record.reviewStatus !== "已复核" && !record.reviewDraft;
-  const selectable = (record: EvalRecord) => !isQueued(record) || removable(record);
-  const chosen = records.filter((record) => selected.has(record.id));
-  const toAdd = chosen.filter((record) => !isQueued(record));
-  const toRemove = chosen.filter(removable);
-  const pageSelectable = rows.filter(selectable);
+  const chosen = records.filter((record) => selected.has(record.id) && canSelectForQueue(record));
+  const toAdd = chosen;
+  const pageSelectable = rows.filter(canSelectForQueue);
   const pageChecked = pageSelectable.length > 0 && pageSelectable.every((record) => selected.has(record.id));
   function toggle(id: string, on: boolean) {
+    const record = records.find((item) => item.id === id);
+    if (!record || !canSelectForQueue(record)) return;
     const next = new Set(selected);
     if (on) next.add(id); else next.delete(id);
     setSelected(next);
@@ -100,11 +97,6 @@ function OverviewPage() {
   function addSelected() {
     patchRecords(new Map(toAdd.map((record) => [record.id, { inQueue: true, queueSource: "手动添加" as const, queueSignals: [] }])));
     toast.success(`已添加 ${toAdd.length} 条到标注队列`);
-    setSelected(new Set());
-  }
-  function removeSelected() {
-    patchRecords(new Map(toRemove.map((record) => [record.id, { inQueue: false }])));
-    toast.success(`已将 ${toRemove.length} 条移出标注队列`);
     setSelected(new Set());
   }
   const kpis = [
@@ -136,9 +128,8 @@ function OverviewPage() {
         </div>
       </div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">
-        <p className="text-xs text-muted-foreground">{selected.size ? <>已勾选 <span className="font-mono font-semibold text-foreground">{selected.size}</span> 条</> : "勾选会话后可手动加入标注队列，或用自动抽样按规则批量选取。"}<span className="ml-2">队列中 {queued.length} 条 · 未入队 {records.length - queued.length} 条</span></p>
+        <p className="text-xs text-muted-foreground">{chosen.length ? <>已勾选 <span className="font-mono font-semibold text-foreground">{chosen.length}</span> 条</> : "勾选会话后可手动加入标注队列，或用自动抽样按规则批量选取。"}<span className="ml-2">队列中 {queued.length} 条 · 未入队 {records.length - queued.length} 条</span></p>
         <div className="flex flex-wrap gap-2">
-          {toRemove.length > 0 && <Button variant="outline" size="sm" onClick={removeSelected}>移出队列（{toRemove.length}）</Button>}
           <Button size="sm" disabled={!toAdd.length} onClick={addSelected}><ListPlus className="mr-1.5 h-3.5 w-3.5" />添加到标注队列{toAdd.length ? `（${toAdd.length}）` : ""}</Button>
           <AutoSampleDialog records={records} onConfirm={(picks) => { patchRecords(new Map(picks.map((pick) => [pick.id, { inQueue: true, queueSource: pick.source, queueSignals: pick.signals }]))); setSelected(new Set()); }} />
         </div>
@@ -150,7 +141,7 @@ function OverviewPage() {
         </TableRow></TableHeader>
         <TableBody>
           {rows.map((record, index) => <TableRow key={record.id} data-state={selected.has(record.id) ? "selected" : undefined}>
-            <TableCell><Checkbox aria-label={`勾选第 ${(currentPage - 1) * 50 + index + 1} 行会话`} checked={selected.has(record.id)} disabled={!selectable(record)} onCheckedChange={(value) => toggle(record.id, value === true)} /></TableCell>
+            <TableCell><Checkbox aria-label={`勾选第 ${(currentPage - 1) * 50 + index + 1} 行会话`} checked={canSelectForQueue(record) && selected.has(record.id)} disabled={!canSelectForQueue(record)} onCheckedChange={(value) => toggle(record.id, value === true)} /></TableCell>
             <TableCell className="whitespace-nowrap font-mono text-muted-foreground">{record.date}</TableCell><TableCell>{record.scenario}</TableCell>
             <TableCell><span className="line-clamp-2 break-words font-medium" title={record.translatedQuestion || record.question}>{record.translatedQuestion || record.question}</span>{record.translatedQuestion && <span className="mt-1 line-clamp-1 text-[10px] text-muted-foreground">{record.question}</span>}</TableCell>
             <TableCell className="text-center font-mono font-medium">{record.machineTotal}</TableCell>
