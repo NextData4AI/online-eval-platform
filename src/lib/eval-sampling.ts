@@ -30,10 +30,13 @@ export function prioritySignals(record: EvalRecord): string[] {
   return SIGNALS.filter((signal) => signal.test(record)).map((signal) => signal.label);
 }
 
-/** 总览标签使用真实反馈和已保存的抽样来源，不按分数阈值猜测低分/高分。 */
+/** 总览反馈标签保留有效反馈信号，分数标签按当前机器评分计算，与抽样来源无关。 */
 export function samplingLabels(record: EvalRecord): string[] {
   const labels = [...prioritySignals(record), ...(record.queueSignals ?? []).filter((label) => label === "点踩" || label === "点赞")];
-  if (record.queueSource === "低分" || record.queueSource === "高分") labels.push(record.queueSource);
+  if (Number.isFinite(record.machineTotal)) {
+    if (record.machineTotal >= 80) labels.push("高分");
+    else if (record.machineTotal <= 70) labels.push("低分");
+  }
   return [...new Set(labels)];
 }
 

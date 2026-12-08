@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { autoSample, isQueued, prioritySignals, sampleSummary, samplingLabels } from "@/lib/eval-sampling";
 import type { EvalRecord } from "@/lib/eval-types";
 
-const base: EvalRecord = { id: "s", seq: 1, date: "2026-12-08", isVoice: "否", plantName: "电站A", plantStatus: "正常", country: "中国", toolName: "无", toolSuccess: "-", userFeedback: "未评价", fromRecommendation: false, question: "功率查询", thinking: "", answer: "", context: "", scenario: "知识问答", machineScores: { intent: 5, accuracy: 5, clarity: 5, followup: 5, foxRelevance: 5 }, machineTotal: 80, machineConclusion: "通过", machineFailReason: "", reviewStatus: "待复核" };
+const base: EvalRecord = { id: "s", seq: 1, date: "2026-12-08", isVoice: "否", plantName: "电站A", plantStatus: "正常", country: "中国", toolName: "无", toolSuccess: "-", userFeedback: "未评价", fromRecommendation: false, question: "功率查询", thinking: "", answer: "", context: "", scenario: "知识问答", machineScores: { intent: 5, accuracy: 5, clarity: 5, followup: 5, foxRelevance: 5 }, machineTotal: 75, machineConclusion: "通过", machineFailReason: "", reviewStatus: "待复核" };
 const rec = (id: string, patch: Partial<EvalRecord> = {}): EvalRecord => ({ ...base, id, ...patch });
 const none = { priority: 0, low: 0, high: 0 };
 const ids = (records: EvalRecord[], quota: Partial<typeof none>, source: string) => autoSample(records, { ...none, ...quota }).filter((pick) => pick.source === source).map((pick) => pick.id);
@@ -23,7 +23,7 @@ describe("自动抽样", () => {
   });
   it("隐藏历史高风险场景标签，保留反馈与低分标签", () => {
     expect(samplingLabels(rec("legacy", { scenario: "设备诊断", queueSource: "反馈/高风险", queueSignals: ["高风险场景", "点赞"] }))).toEqual(["点赞"]);
-    expect(samplingLabels(rec("low", { queueSource: "低分", queueSignals: ["高风险场景"] }))).toEqual(["低分"]);
+    expect(samplingLabels(rec("low", { queueSource: "低分", machineTotal: 70, queueSignals: ["高风险场景"] }))).toEqual(["低分"]);
   });
   it("标签保留点赞反馈并去重", () => {
     expect(samplingLabels(rec("a", { userFeedback: "点赞", queueSignals: ["点赞"] }))).toEqual(["点赞"]);
@@ -31,13 +31,21 @@ describe("自动抽样", () => {
   it("标签显示点踩反馈", () => {
     expect(samplingLabels(rec("a", { userFeedback: "点踩" }))).toEqual(["点踩"]);
   });
-  it("低分标签来自已保存的低分抽样来源，而非固定分数线", () => {
-    expect(samplingLabels(rec("a", { queueSource: "低分", machineTotal: 80 }))).toEqual(["低分"]);
-    expect(samplingLabels(rec("b", { machineTotal: 10 }))).toEqual([]);
+  it("机器评分80分及以上显示高分，不依赖抽样来源", () => {
+    expect(samplingLabels(rec("boundary", { machineTotal: 80 }))).toEqual(["高分"]);
+    expect(samplingLabels(rec("above", { machineTotal: 100, queueSource: "低分" }))).toEqual(["高分"]);
+    expect(samplingLabels(rec("below", { machineTotal: 79.9, queueSource: "高分" }))).toEqual([]);
   });
-  it("高分标签来自已保存的高分抽样来源", () => {
-    expect(samplingLabels(rec("a", { queueSource: "高分" }))).toEqual(["高分"]);
-    expect(samplingLabels(rec("b", { machineTotal: 100 }))).toEqual([]);
+  it("机器评分70分及以下显示低分，不依赖抽样来源", () => {
+    expect(samplingLabels(rec("boundary", { machineTotal: 70 }))).toEqual(["低分"]);
+    expect(samplingLabels(rec("below", { machineTotal: 0, queueSource: "高分" }))).toEqual(["低分"]);
+    expect(samplingLabels(rec("above", { machineTotal: 70.1, queueSource: "低分" }))).toEqual([]);
+  });
+  it("中间分数无分数标签，反馈标签可与分数标签并存", () => {
+    expect(samplingLabels(rec("middle", { machineTotal: 75 }))).toEqual([]);
+    expect(samplingLabels(rec("up", { machineTotal: 80, userFeedback: "点赞" }))).toEqual(["点赞", "高分"]);
+    expect(samplingLabels(rec("down", { machineTotal: 70, userFeedback: "点踩" }))).toEqual(["点踩", "低分"]);
+    expect(samplingLabels(rec("invalid", { machineTotal: Number.NaN }))).toEqual([]);
   });
   it("只有点踩和点赞是反馈优先信号", () => {
     expect(prioritySignals(rec("a", { userFeedback: "点踩" }))).toEqual(["点踩"]);
@@ -57,7 +65,7 @@ describe("自动抽样", () => {
     const records = [removed, rec("up", { userFeedback: "点赞" }), rec("down", { userFeedback: "点踩" })];
     expect(ids(records, { priority: 5 }, "反馈")).toEqual(["down", "up"]);
     expect(samplingLabels(removed)).toEqual([]);
-    expect(samplingLabels(rec("low", { ...patch, queueSource: "低分", queueSignals: [label] }))).toEqual(["低分"]);
+    expect(samplingLabels(rec("low", { ...patch, queueSource: "低分", machineTotal: 70, queueSignals: [label] }))).toEqual(["低分"]);
   });
 
   it("优先抽样只选有反馈的会话，不因设备诊断场景优先入选", () => {
