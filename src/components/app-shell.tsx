@@ -24,7 +24,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
 
 const NAV_ITEMS = [
@@ -119,7 +118,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <h1 className="text-sm font-semibold text-foreground">{currentTitle}</h1>
             </div>
             <div className="flex items-center gap-2">
-              <UploadReviewButton />
               {records.length > 0 && (
                 <Button type="button" variant="outline" size="sm" onClick={handleClear}>
                   <Trash2 className="mr-1.5 h-3.5 w-3.5" />
