@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import type { EvalRecord } from "./eval-types";
+import { returnQueueToOverview } from "./eval-sampling";
 
 const RECORDS_KEY = "maimai_eval_records_v2";
 const ISSUES_KEY = "maimai_eval_issues_v2";
 const LEGACY_RECORDS_KEY = "maimai_eval_records_v1";
 const LEGACY_ISSUES_KEY = "maimai_eval_issues_v1";
 const STORE_EVENT = "maimai_eval_store_updated";
+const QUEUE_RETURN_KEY = "maimai_eval_queue_return_20261208_1218";
 
 function loadFromStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -31,6 +33,16 @@ export function useEvalStore() {
   useEffect(() => {
     window.localStorage.removeItem(LEGACY_RECORDS_KEY);
     window.localStorage.removeItem(LEGACY_ISSUES_KEY);
+
+    // 本次运营要求：现有队列一次性退回总览；新抽样入队不受后续刷新影响。
+    if (!window.localStorage.getItem(QUEUE_RETURN_KEY)) {
+      const existing = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []);
+      if (existing.length) {
+        window.localStorage.setItem(`${QUEUE_RETURN_KEY}_backup`, JSON.stringify(existing));
+        window.localStorage.setItem(RECORDS_KEY, JSON.stringify(returnQueueToOverview(existing)));
+      }
+      window.localStorage.setItem(QUEUE_RETURN_KEY, "done");
+    }
 
     const sync = () => {
       setRecords(loadFromStorage<EvalRecord[]>(RECORDS_KEY, []));

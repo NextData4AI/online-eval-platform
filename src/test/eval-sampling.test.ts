@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { annotationStatus, autoSample, canSelectForQueue, isQueued, prioritySignals, restoreSampleQuota, sampleSummary, samplingLabels } from "@/lib/eval-sampling";
+import { annotationStatus, autoSample, canSelectForQueue, isQueued, prioritySignals, restoreSampleQuota, returnQueueToOverview, sampleSummary, samplingLabels } from "@/lib/eval-sampling";
 import type { EvalRecord } from "@/lib/eval-types";
 
 const base: EvalRecord = { id: "s", seq: 1, date: "2026-12-08", isVoice: "否", plantName: "电站A", plantStatus: "正常", country: "中国", toolName: "无", toolSuccess: "-", userFeedback: "未评价", fromRecommendation: false, question: "功率查询", thinking: "", answer: "", context: "", scenario: "知识问答", machineScores: { intent: 5, accuracy: 5, clarity: 5, followup: 5, foxRelevance: 5 }, machineTotal: 75, machineConclusion: "通过", machineFailReason: "", reviewStatus: "待复核" };
@@ -8,6 +8,18 @@ const none = { down: 0, up: 0, low: 0, high: 0 };
 const ids = (records: EvalRecord[], quota: Partial<typeof none>, source: string) => autoSample(records, { ...none, ...quota }).filter((pick) => pick.source === source).map((pick) => pick.id);
 
 describe("标注队列范围", () => {
+  it("队列整体退回总览，保留机评、已标注结果和草稿，且允许重新勾选入队", () => {
+    const records = [rec("queued", { inQueue: true, queueSource: "低分" }), rec("done", { reviewStatus: "已复核", humanTotal: 80, humanConclusion: "通过" }), rec("draft", { reviewDraft: { scores: { intent: 4 }, conclusion: "", failReason: "", materialSufficient: true, missingType: "缺FAQ或SOP" } }), rec("free")];
+    const returned = returnQueueToOverview(records);
+    expect(returned.filter(isQueued)).toEqual([]);
+    expect(returned.filter(canSelectForQueue)).toHaveLength(4);
+    expect(returned).toEqual(records.map((record, index) => index < 3 ? { ...record, inQueue: false } : record));
+    expect(records[0]?.inQueue).toBe(true);
+    const done = returned.find((record) => record.id === "done");
+    if (!done) throw new Error("Missing completed record");
+    expect(annotationStatus(done)).toBe("已标注");
+    expect(isQueued({ ...done, inQueue: true })).toBe(true);
+  });
   it("已入队会话不可勾选，即使尚未开始标注", () => {
     expect(canSelectForQueue(rec("queued", { inQueue: true }))).toBe(false);
     expect(canSelectForQueue(rec("done", { reviewStatus: "已复核" }))).toBe(false);

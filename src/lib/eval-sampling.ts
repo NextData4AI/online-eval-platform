@@ -15,9 +15,15 @@ export interface SamplePick {
   signals: string[];
 }
 
-/** 已抽中的、已标注的或有草稿的会话都算在标注队列里，历史标注不会因为抽样规则而消失。 */
+/** 显式队列标记优先；只有未设置标记的历史记录才从标注或草稿推断入队。 */
 export function isQueued(record: EvalRecord): boolean {
-  return record.inQueue === true || record.reviewStatus === "已复核" || Boolean(record.reviewDraft);
+  if (typeof record.inQueue === "boolean") return record.inQueue;
+  return record.reviewStatus === "已复核" || Boolean(record.reviewDraft);
+}
+
+/** 仅退回队列成员，不删除会话、机评、人工评分、草稿或抽样历史。 */
+export function returnQueueToOverview(records: EvalRecord[]): EvalRecord[] {
+  return records.map((record) => isQueued(record) ? { ...record, inQueue: false } : record);
 }
 
 /** 总览单选、全选和批量入队只接受未入队会话。 */
