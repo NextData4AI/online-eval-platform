@@ -38,7 +38,7 @@ export function datasetPlacement(record: EvalRecord) {
 }
 
 export function inDataset(record: EvalRecord, view: DatasetView): boolean {
-  if (view === "全部") return true;
+  if (view === "全部") return record.reviewStatus === "已复核";
   const placement = datasetPlacement(record);
   if (!placement) return false;
   if (view === "回归") return placement.candidate;

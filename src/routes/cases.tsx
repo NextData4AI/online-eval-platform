@@ -32,7 +32,7 @@ function formatScore(value: number | undefined) {
 }
 
 const VIEWS: Array<{ key: DatasetView; label: string; hint: string }> = [
-  { key: "全部", label: "全部会话", hint: "含未标注" },
+  { key: "全部", label: "已标注会话", hint: "已完成标注" },
   { key: "Goodcase", label: "Goodcase 库", hint: "人工结论通过" },
   { key: "Badcase", label: "Badcase 库", hint: "人工结论不通过" },
   { key: "回归", label: "回归测试候选集", hint: "用于优化 AI 助手" },
@@ -51,7 +51,6 @@ function EvaluationDatasetPage() {
   const visible = filterOverview(records, query, scenario, status).filter((record) => inDataset(record, view) && (relation === "全部" || datasetPlacement(record)?.relation === relation));
   const calibration = calibrationStats(records);
   const regressionReady = records.filter((record) => datasetPlacement(record)?.regression === "已入回归集").length;
-  const reviewed = records.filter((record) => record.reviewStatus === "已复核").length;
   const selectedRecord = records.find((record) => record.id === selectedId) ?? null;
 
   return (
@@ -75,7 +74,7 @@ function EvaluationDatasetPage() {
               className={`min-w-0 rounded-lg border p-4 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${view === item.key ? "border-primary bg-accent" : "border-border bg-card hover:bg-muted/50"}`}>
               <p className="truncate text-xs font-medium">{item.label}</p>
               <p className="mt-2 font-mono text-2xl font-semibold">{count}<span className="ml-1 text-xs font-normal">条</span></p>
-              <p className="mt-1 truncate text-[11px] text-muted-foreground">{item.key === "全部" ? `已标注 ${reviewed} · 待标注 ${records.length - reviewed}` : item.key === "回归" ? `已入回归 Dataset ${regressionReady} 条` : item.hint}</p>
+              <p className="mt-1 truncate text-[11px] text-muted-foreground">{item.key === "回归" ? `已入回归 Dataset ${regressionReady} 条` : item.hint}</p>
             </button>
           );
         })}

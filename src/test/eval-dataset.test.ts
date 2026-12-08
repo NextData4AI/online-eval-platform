@@ -15,11 +15,15 @@ describe("人机评测关系", () => {
   it("未标注的会话没有人机关系和数据集去向", () => {
     expect(datasetPlacement(base)).toBeUndefined();
     expect(inDataset(base, "Goodcase")).toBe(false);
-    expect(inDataset(base, "全部")).toBe(true);
+    expect(inDataset(base, "全部")).toBe(false);
   });
 });
 
 describe("数据集流转", () => {
+  it("已标注会话只包含完成标注的记录，不包含入队未完成的记录", () => {
+    expect(inDataset(done({ humanConclusion: "通过" }), "全部")).toBe(true);
+    expect(inDataset({ ...base, inQueue: true }, "全部")).toBe(false);
+  });
   it("人工结论决定 Goodcase / Badcase，与机评和模式无关", () => {
     expect(datasetPlacement(done({ humanConclusion: "通过", machineConclusion: "不通过", annotationMode: "快速模式" }))?.pool).toBe("Goodcase");
     expect(datasetPlacement(done({ humanConclusion: "不通过", annotationMode: "独立模式" }))?.pool).toBe("Badcase");
