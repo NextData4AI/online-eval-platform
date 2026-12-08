@@ -15,7 +15,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useEvalStore } from "@/lib/eval-store";
 import { filterMachineOverview, mean, overviewStats } from "@/lib/eval-overview";
 import { calibrationStats } from "@/lib/eval-dataset";
-import { DIMENSION_META } from "@/lib/eval-types";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
@@ -142,10 +141,9 @@ function OverviewPage() {
           <AutoSampleDialog records={records} onConfirm={(picks) => { patchRecords(new Map(picks.map((pick) => [pick.id, { inQueue: true, queueSource: pick.source, queueSignals: pick.signals }]))); setSelected(new Set()); }} />
         </div>
       </div>
-      <Table className="min-w-[1480px] table-fixed text-xs">
+      <Table className="min-w-[1080px] table-fixed text-xs">
         <TableHeader><TableRow>
           <TableHead className="w-10"><Checkbox aria-label="勾选本页全部可选会话" checked={pageChecked} disabled={!pageSelectable.length} onCheckedChange={(value) => togglePage(value === true)} /></TableHead><TableHead className="w-24">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead className="w-72">问题（中文 / 原文）</TableHead>
-          {DIMENSION_META.map((dimension) => <TableHead key={dimension.key} className="w-20 text-center" title={`${dimension.label}权重 ${dimension.weightLabel}`}>{dimension.label === "与FOX平台关联度" ? "FOX关联度" : dimension.label === "问题后续逻辑" ? "后续逻辑" : dimension.label}</TableHead>)}
           <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-56">机评不通过理由</TableHead><TableHead className="w-32">标注队列</TableHead>
         </TableRow></TableHeader>
         <TableBody>
@@ -153,16 +151,15 @@ function OverviewPage() {
             <TableCell><Checkbox aria-label={`勾选第 ${(currentPage - 1) * 50 + index + 1} 行会话`} checked={selected.has(record.id)} disabled={!selectable(record)} onCheckedChange={(value) => toggle(record.id, value === true)} /></TableCell>
             <TableCell className="whitespace-nowrap font-mono text-muted-foreground">{record.date}</TableCell><TableCell>{record.scenario}</TableCell>
             <TableCell><span className="line-clamp-2 break-words font-medium" title={record.translatedQuestion || record.question}>{record.translatedQuestion || record.question}</span>{record.translatedQuestion && <span className="mt-1 line-clamp-1 text-[10px] text-muted-foreground">{record.question}</span>}</TableCell>
-            {DIMENSION_META.map((dimension) => <TableCell key={dimension.key} className="text-center font-mono">{record.machineScores[dimension.key]}</TableCell>)}
             <TableCell className="text-center font-mono font-medium">{record.machineTotal}</TableCell>
             <TableCell><Badge variant="secondary" className={`whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px] ${record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>{record.machineConclusion}</Badge></TableCell>
             <TableCell><span className="line-clamp-2 break-words text-muted-foreground" title={record.machineFailReason}>{record.machineConclusion === "不通过" ? record.machineFailReason || "—" : "—"}</span></TableCell>
             <TableCell>{!isQueued(record) ? <span className="text-muted-foreground">未入队</span> : <div className="space-y-0.5"><Badge variant="secondary" className="whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px]">{record.reviewStatus === "已复核" ? "已标注" : "待标注"}</Badge>{record.inQueue && record.queueSource && <p className="line-clamp-2 text-[10px] text-muted-foreground" title={record.queueSignals?.join("、")}>{record.queueSource}{record.queueSource === "反馈/高风险" && record.queueSignals?.length ? `：${record.queueSignals.join("、")}` : ""}</p>}</div>}</TableCell>
           </TableRow>)}
-          {!rows.length && <TableRow><TableCell colSpan={13} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}
+          {!rows.length && <TableRow><TableCell colSpan={8} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}
         </TableBody>
       </Table>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">机评维度为 0–5 分 · 机器评分为百分制 · 每页 50 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">机器评分为百分制 · 每页 50 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
     </section>
   </div>;
 }
