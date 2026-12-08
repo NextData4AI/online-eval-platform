@@ -10,8 +10,8 @@ import type { EvalRecord } from "@/lib/eval-types";
 
 const QUOTA_KEY = "maimai_eval_sample_quota";
 
-const STEPS: Array<{ key: keyof SampleQuota; source: "反馈/高风险" | "低分" | "高分" | "分层抽样"; title: string; hint: string }> = [
-  { key: "priority", source: "反馈/高风险", title: "1. 反馈或高风险场景", hint: "点踩、点赞、用户纠正、转人工、工具调用失败，以及设置下发、设备诊断场景。" },
+const STEPS: Array<{ key: keyof SampleQuota; source: "反馈" | "低分" | "高分" | "分层抽样"; title: string; hint: string }> = [
+  { key: "priority", source: "反馈", title: "1. 反馈问题", hint: "点踩、点赞、用户纠正、转人工、工具调用失败。" },
   { key: "low", source: "低分", title: "2. 低分题", hint: "在同类场景内按机评分数从低到高选。" },
   { key: "high", source: "高分", title: "3. 高分题", hint: "在同类场景内按机评分数从高到低选，检查是否有错误答案被判高分。" },
   { key: "stratified", source: "分层抽样", title: "4. 常规分层抽样", hint: "其余会话按场景与国家比例抽取；前三步没用完的名额会并到这里。" },
@@ -54,7 +54,7 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>自动抽样到标注队列</DialogTitle>
-          <DialogDescription>从还没进入标注队列的 {available.length} 条会话中，按下面四步依次抽取。其中命中反馈或高风险的有 {flagged} 条。</DialogDescription>
+          <DialogDescription>从还没进入标注队列的 {available.length} 条会话中，按下面四步依次抽取。其中命中反馈的有 {flagged} 条。</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           {STEPS.map((step) => (

@@ -17,6 +17,14 @@ describe("标注队列范围", () => {
 });
 
 describe("自动抽样", () => {
+  it("设置下发和设备诊断不再产生优先信号", () => {
+    expect(prioritySignals(rec("settings", { scenario: "设置下发" }))).toEqual([]);
+    expect(prioritySignals(rec("diagnosis", { scenario: "设备诊断" }))).toEqual([]);
+  });
+  it("隐藏历史高风险场景标签，保留反馈与低分标签", () => {
+    expect(samplingLabels(rec("legacy", { scenario: "设备诊断", queueSource: "反馈/高风险", queueSignals: ["高风险场景", "点赞"] }))).toEqual(["点赞"]);
+    expect(samplingLabels(rec("low", { queueSource: "低分", queueSignals: ["高风险场景"] }))).toEqual(["低分"]);
+  });
   it("标签保留点赞反馈并去重", () => {
     expect(samplingLabels(rec("a", { userFeedback: "点赞", queueSignals: ["点赞"] }))).toEqual(["点赞"]);
   });
@@ -31,20 +39,18 @@ describe("自动抽样", () => {
     expect(samplingLabels(rec("a", { queueSource: "高分" }))).toEqual(["高分"]);
     expect(samplingLabels(rec("b", { machineTotal: 100 }))).toEqual([]);
   });
-  it("点踩、点赞、用户纠正、转人工、工具调用失败和高风险场景都算优先信号", () => {
+  it("点踩、点赞、用户纠正、转人工、工具调用失败都算优先信号", () => {
     expect(prioritySignals(rec("a", { userFeedback: "点踩" }))).toEqual(["点踩"]);
     expect(prioritySignals(rec("a", { userFeedback: "点赞" }))).toEqual(["点赞"]);
     expect(prioritySignals(rec("a", { sourceRow: { 是否用户纠正: "是" } }))).toEqual(["用户纠正"]);
     expect(prioritySignals(rec("a", { sourceRow: { 是否转人工: "是" } }))).toEqual(["转人工"]);
     expect(prioritySignals(rec("a", { toolSuccess: "否" }))).toEqual(["工具调用失败"]);
-    expect(prioritySignals(rec("a", { scenario: "设置下发" }))).toEqual(["高风险场景"]);
-    expect(prioritySignals(rec("a", { scenario: "设备诊断" }))).toEqual(["高风险场景"]);
     expect(prioritySignals(rec("a", { toolSuccess: "是", sourceRow: { 是否转人工: "否" } }))).toEqual([]);
   });
 
-  it("先选反馈或高风险场景的会话", () => {
+  it("优先抽样只选有反馈的会话，不因设备诊断场景优先入选", () => {
     const records = [rec("plain", { machineTotal: 10 }), rec("down", { userFeedback: "点踩" }), rec("risk", { scenario: "设备诊断" })];
-    expect(ids(records, { priority: 5 }, "反馈/高风险")).toEqual(["down", "risk"]);
+    expect(ids(records, { priority: 5 }, "反馈")).toEqual(["down"]);
   });
 
   it("低分题在同类场景内按机评分数从低到高选", () => {
@@ -73,7 +79,7 @@ describe("自动抽样", () => {
   it("前面没用完的名额并入分层抽样，保持每日入队量稳定", () => {
     const records = [rec("down", { userFeedback: "点踩" }), ...Array.from({ length: 10 }, (_, i) => rec(`n${i}`))];
     const summary = sampleSummary(autoSample(records, { priority: 4, low: 0, high: 0, stratified: 2 }, () => 0));
-    expect(summary).toEqual({ "反馈/高风险": 1, 低分: 0, 高分: 0, 分层抽样: 5 });
+    expect(summary).toEqual({ "反馈": 1, 低分: 0, 高分: 0, 分层抽样: 5 });
   });
 
   it("已在队列中的会话不会被重复抽到", () => {

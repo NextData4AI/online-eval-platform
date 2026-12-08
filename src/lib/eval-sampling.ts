@@ -1,6 +1,4 @@
-import type { EvalRecord, QueueSource, ScenarioType } from "./eval-types";
-
-export const HIGH_RISK_SCENARIOS: ScenarioType[] = ["设置下发", "设备诊断"];
+import type { EvalRecord, QueueSource } from "./eval-types";
 
 export interface SampleQuota {
   priority: number;
@@ -13,7 +11,7 @@ export const DEFAULT_QUOTA: SampleQuota = { priority: 24, low: 12, high: 12, str
 
 export interface SamplePick {
   id: string;
-  source: Exclude<QueueSource, "手动添加">;
+  source: Exclude<QueueSource, "手动添加" | "反馈/高风险">;
   signals: string[];
 }
 
@@ -37,24 +35,23 @@ function toolFailed(record: EvalRecord): boolean {
   return /^(否|false|0|no|n)$/i.test(text) || text.includes("失败");
 }
 
-// 越靠前越优先：负反馈和异常先于正反馈，最后才是仅因场景高风险入选的会话。
+// 越靠前越优先：负反馈和异常先于正反馈。
 const SIGNALS: Array<{ label: string; test: (record: EvalRecord) => boolean }> = [
   { label: "点踩", test: (record) => record.userFeedback === "点踩" },
   { label: "用户纠正", test: (record) => sourceFlag(record, "用户纠正") },
   { label: "转人工", test: (record) => sourceFlag(record, "转人工") },
   { label: "工具调用失败", test: toolFailed },
   { label: "点赞", test: (record) => record.userFeedback === "点赞" },
-  { label: "高风险场景", test: (record) => HIGH_RISK_SCENARIOS.includes(record.scenario) },
 ];
 
-/** 一条会话命中的反馈与高风险信号，按优先级排列。 */
+/** 一条会话命中的反馈信号，按优先级排列。 */
 export function prioritySignals(record: EvalRecord): string[] {
   return SIGNALS.filter((signal) => signal.test(record)).map((signal) => signal.label);
 }
 
 /** 总览标签使用真实反馈和已保存的抽样来源，不按分数阈值猜测低分/高分。 */
 export function samplingLabels(record: EvalRecord): string[] {
-  const labels = [...prioritySignals(record), ...(record.queueSignals ?? [])];
+  const labels = [...prioritySignals(record), ...(record.queueSignals ?? []).filter((label) => label !== "高风险场景")];
   if (record.queueSource === "低分" || record.queueSource === "高分") labels.push(record.queueSource);
   return [...new Set(labels)];
 }
@@ -113,7 +110,7 @@ function takeStratified(records: EvalRecord[], quota: number, random: () => numb
 }
 
 /**
- * 自动抽样：反馈/高风险 → 同场景低分 → 同场景高分 → 按场景与国家分层。
+ * 自动抽样：反馈 → 同场景低分 → 同场景高分 → 按场景与国家分层。
  * 前三步用不完的名额并入分层抽样，让每日入队量保持稳定。
  */
 export function autoSample(records: EvalRecord[], quota: SampleQuota, random: () => number = Math.random): SamplePick[] {
@@ -128,7 +125,7 @@ export function autoSample(records: EvalRecord[], quota: SampleQuota, random: ()
 
   const rank = (record: EvalRecord) => SIGNALS.findIndex((signal) => signal.test(record));
   const flagged = pool.filter((record) => rank(record) >= 0).sort((a, b) => rank(a) - rank(b) || a.machineTotal - b.machineTotal);
-  take(flagged.slice(0, count(quota.priority)), "反馈/高风险");
+  take(flagged.slice(0, count(quota.priority)), "反馈");
   take(takeAcrossScenarios(pool, count(quota.low), (a, b) => a.machineTotal - b.machineTotal), "低分");
   take(takeAcrossScenarios(pool, count(quota.high), (a, b) => b.machineTotal - a.machineTotal), "高分");
 
@@ -138,7 +135,7 @@ export function autoSample(records: EvalRecord[], quota: SampleQuota, random: ()
 }
 
 export function sampleSummary(picks: SamplePick[]): Record<SamplePick["source"], number> {
-  const summary = { "反馈/高风险": 0, 低分: 0, 高分: 0, 分层抽样: 0 };
+  const summary = { "反馈": 0, 低分: 0, 高分: 0, 分层抽样: 0 };
   for (const pick of picks) summary[pick.source] += 1;
   return summary;
 }

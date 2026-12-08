@@ -15,7 +15,7 @@ export type CasePoolType = "优秀案例" | "差案例库";
 
 export type AnnotationMode = "快速模式" | "独立模式";
 
-export type QueueSource = "手动添加" | "反馈/高风险" | "低分" | "高分" | "分层抽样";
+export type QueueSource = "手动添加" | "反馈" | "反馈/高风险" | "低分" | "高分" | "分层抽样";
 
 export type MachineRelation = "正确放行" | "正确识别" | "漏判" | "误判";
 
