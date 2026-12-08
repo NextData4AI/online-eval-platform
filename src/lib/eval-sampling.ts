@@ -19,6 +19,12 @@ export function isQueued(record: EvalRecord): boolean {
   return record.inQueue === true || record.reviewStatus === "已复核" || Boolean(record.reviewDraft);
 }
 
+/** 已完成优先；入队或有草稿为待标注，其余为未标注。 */
+export function annotationStatus(record: EvalRecord): "已标注" | "待标注" | "未标注" {
+  if (record.reviewStatus === "已复核") return "已标注";
+  return isQueued(record) ? "待标注" : "未标注";
+}
+
 // 点踩优先于点赞。
 const SIGNALS: Array<{ label: string; test: (record: EvalRecord) => boolean }> = [
   { label: "点踩", test: (record) => record.userFeedback === "点踩" },

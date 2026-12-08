@@ -4,7 +4,7 @@ import { ListPlus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AutoSampleDialog } from "@/components/auto-sample-dialog";
-import { isQueued, samplingLabels } from "@/lib/eval-sampling";
+import { annotationStatus, isQueued, samplingLabels } from "@/lib/eval-sampling";
 import { SessionDetailDialog } from "@/components/session-detail-dialog";
 import type { EvalRecord } from "@/lib/eval-types";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -74,7 +74,7 @@ function OverviewPage() {
   const consistent = reviewed.filter((record) => record.humanConclusion === record.machineConclusion).length;
   const calibration = calibrationStats(records);
   const dates = records.map((record) => record.date).filter(Boolean).sort();
-  const visible = filterMachineOverview(records, query, scenario, conclusion).filter((record) => queueFilter === "全部" || isQueued(record) === (queueFilter === "已入队"));
+  const visible = filterMachineOverview(records, query, scenario, conclusion).filter((record) => queueFilter === "全部" || annotationStatus(record) === queueFilter);
   const pageCount = Math.max(1, Math.ceil(visible.length / 50));
   const currentPage = Math.min(page, pageCount);
   const rows = visible.slice((currentPage - 1) * 50, currentPage * 50);
@@ -132,7 +132,7 @@ function OverviewPage() {
           <div className="relative min-w-0 flex-1 sm:w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="搜索问题" placeholder="搜索问题" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} className="pl-8" /></div>
           <Select value={scenario} onValueChange={(value) => { setScenario(value); setPage(1); }}><SelectTrigger className="w-36" aria-label="场景筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部场景</SelectItem>{stats.scenarios.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
           <Select value={conclusion} onValueChange={(value) => { setConclusion(value); setPage(1); }}><SelectTrigger className="w-32" aria-label="机评结论筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部结论</SelectItem><SelectItem value="通过">通过</SelectItem><SelectItem value="不通过">不通过</SelectItem></SelectContent></Select>
-          <Select value={queueFilter} onValueChange={(value) => { setQueueFilter(value); setPage(1); }}><SelectTrigger className="w-32" aria-label="入队状态筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部会话</SelectItem><SelectItem value="未入队">未入队</SelectItem><SelectItem value="已入队">已入队</SelectItem></SelectContent></Select>
+          <Select value={queueFilter} onValueChange={(value) => { setQueueFilter(value); setPage(1); }}><SelectTrigger className="w-32" aria-label="标注状态筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部状态</SelectItem><SelectItem value="已标注">已标注</SelectItem><SelectItem value="待标注">待标注</SelectItem><SelectItem value="未标注">未标注</SelectItem></SelectContent></Select>
         </div>
       </div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">
@@ -156,7 +156,7 @@ function OverviewPage() {
             <TableCell className="text-center font-mono font-medium">{record.machineTotal}</TableCell>
             <TableCell><Badge variant="secondary" className={`whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px] ${record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>{record.machineConclusion}</Badge></TableCell>
             <TableCell><span className="line-clamp-2 break-words text-muted-foreground" title={record.machineFailReason}>{record.machineConclusion === "不通过" ? record.machineFailReason || "—" : "—"}</span></TableCell>
-            <TableCell>{!isQueued(record) ? <span className="text-muted-foreground">未入队</span> : <div className="space-y-0.5"><Badge variant="secondary" className="whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px]">{record.reviewStatus === "已复核" ? "已标注" : "待标注"}</Badge>{record.inQueue && record.queueSource && <p className="line-clamp-2 text-[10px] text-muted-foreground" title={samplingLabels(record).join("、")}>{record.queueSource === "反馈/高风险" ? "反馈" : record.queueSource}{(record.queueSource === "反馈" || record.queueSource === "反馈/高风险") && samplingLabels(record).length ? `：${samplingLabels(record).join("、")}` : ""}</p>}</div>}</TableCell>
+            <TableCell>{!isQueued(record) ? <span className="text-muted-foreground">{annotationStatus(record)}</span> : <div className="space-y-0.5"><Badge variant="secondary" className="whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px]">{annotationStatus(record)}</Badge>{record.inQueue && record.queueSource && <p className="line-clamp-2 text-[10px] text-muted-foreground" title={samplingLabels(record).join("、")}>{record.queueSource === "反馈/高风险" ? "反馈" : record.queueSource}{(record.queueSource === "反馈" || record.queueSource === "反馈/高风险") && samplingLabels(record).length ? `：${samplingLabels(record).join("、")}` : ""}</p>}</div>}</TableCell>
             <TableCell><div className="flex flex-wrap gap-1">{samplingLabels(record).length ? samplingLabels(record).map((label) => <Badge key={label} variant="outline" className="rounded-sm px-1.5 py-0 text-[10px]">{label}</Badge>) : <span className="text-muted-foreground">—</span>}</div></TableCell>
             <TableCell><Button variant="ghost" size="sm" className="h-8 px-2 text-xs" aria-label={`查看第 ${(currentPage - 1) * 50 + index + 1} 行机评详情`} onClick={() => setDetailId(record.id)}>查看机评详情</Button></TableCell>
           </TableRow>)}
