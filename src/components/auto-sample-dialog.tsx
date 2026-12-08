@@ -13,8 +13,8 @@ const QUOTA_KEY = "maimai_eval_sample_quota";
 const STEPS: Array<{ key: keyof SampleQuota; source: "点踩" | "点赞" | "低分" | "高分"; title: string; hint: string }> = [
   { key: "down", source: "点踩", title: "1. 点踩问题", hint: "用户反馈为点踩的会话。" },
   { key: "up", source: "点赞", title: "2. 点赞问题", hint: "用户反馈为点赞的会话。" },
-  { key: "low", source: "低分", title: "3. 低分题", hint: "在同类场景内按机评分数从低到高选。" },
-  { key: "high", source: "高分", title: "4. 高分题", hint: "在同类场景内按机评分数从高到低选，检查是否有错误答案被判高分。" },
+  { key: "low", source: "低分", title: "3. 低分题", hint: "每类场景仅选机评分数低于60分的会话，按分数从低到高抽取。" },
+  { key: "high", source: "高分", title: "4. 高分题", hint: "每类场景仅选机评分数高于80分的会话，按分数从高到低抽取。" },
 ];
 
 export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]; onConfirm: (picks: ReturnType<typeof autoSample>) => void }) {

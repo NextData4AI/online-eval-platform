@@ -100,15 +100,23 @@ describe("自动抽样", () => {
     expect(ids(records, { down: 5, up: 5 }, "点踩")).toEqual(["down"]);
   });
 
+  it("低分抽样仅选各场景低于60分的会话，60分及无效分数不入选", () => {
+    const records = [rec("k59", { machineTotal: 59.9 }), rec("k60", { machineTotal: 60 }), rec("k70", { machineTotal: 70 }), rec("d0", { scenario: "数据查询", machineTotal: 0 }), rec("d60", { scenario: "数据查询", machineTotal: 60 }), rec("nan", { machineTotal: Number.NaN }), rec("negative-infinity", { machineTotal: Number.NEGATIVE_INFINITY })];
+    expect(ids(records, { low: 20 }, "低分")).toEqual(["k59", "d0"]);
+  });
+  it("高分抽样仅选各场景高于80分的会话，80分及无效分数不入选", () => {
+    const records = [rec("k81", { machineTotal: 80.1 }), rec("k80", { machineTotal: 80 }), rec("k75", { machineTotal: 75 }), rec("d100", { scenario: "数据查询", machineTotal: 100 }), rec("d80", { scenario: "数据查询", machineTotal: 80 }), rec("nan", { machineTotal: Number.NaN }), rec("infinity", { machineTotal: Number.POSITIVE_INFINITY })];
+    expect(ids(records, { high: 20 }, "高分")).toEqual(["k81", "d100"]);
+  });
   it("低分题在同类场景内按机评分数从低到高选", () => {
     const records = [rec("k90", { machineTotal: 90 }), rec("k20", { machineTotal: 20 }), rec("k50", { machineTotal: 50 }), rec("d70", { scenario: "数据查询", machineTotal: 70 }), rec("d30", { scenario: "数据查询", machineTotal: 30 })];
     expect(ids(records, { low: 3 }, "低分")).toEqual(["k20", "d30", "k50"]);
   });
 
   it("高分题在同类场景内按机评分数从高到低选，且不重复低分已选的会话", () => {
-    const records = [rec("k90", { machineTotal: 90 }), rec("k20", { machineTotal: 20 }), rec("d70", { scenario: "数据查询", machineTotal: 70 }), rec("d30", { scenario: "数据查询", machineTotal: 30 })];
+    const records = [rec("k90", { machineTotal: 90 }), rec("k20", { machineTotal: 20 }), rec("d85", { scenario: "数据查询", machineTotal: 85 }), rec("d30", { scenario: "数据查询", machineTotal: 30 })];
     const picks = autoSample(records, { ...none, low: 2, high: 2 });
-    expect(picks.map((pick) => `${pick.source}:${pick.id}`)).toEqual(["低分:k20", "低分:d30", "高分:k90", "高分:d70"]);
+    expect(picks.map((pick) => `${pick.source}:${pick.id}`)).toEqual(["低分:k20", "低分:d30", "高分:k90", "高分:d85"]);
   });
 
   it("取消分层抽样后，反馈名额不足不再从其余样本补抽", () => {
@@ -124,7 +132,7 @@ describe("自动抽样", () => {
   });
 
   it("已在队列中的会话不会被重复抽到", () => {
-    const records = [rec("queued", { inQueue: true, userFeedback: "点踩" }), rec("done", { reviewStatus: "已复核", machineTotal: 1 }), rec("free")];
+    const records = [rec("queued", { inQueue: true, userFeedback: "点踩" }), rec("done", { reviewStatus: "已复核", machineTotal: 1 }), rec("free", { machineTotal: 59 })];
     expect(autoSample(records, { down: 5, up: 5, low: 5, high: 5 }).map((pick) => pick.id)).toEqual(["free"]);
   });
 });

@@ -97,8 +97,8 @@ export function autoSample(records: EvalRecord[], quota: SampleQuota): SamplePic
     const matches = pool.filter((record) => record.userFeedback === feedback).sort((a, b) => a.machineTotal - b.machineTotal);
     take(matches.slice(0, count(limit)), feedback);
   }
-  take(takeAcrossScenarios(pool, count(quota.low), (a, b) => a.machineTotal - b.machineTotal), "低分");
-  take(takeAcrossScenarios(pool, count(quota.high), (a, b) => b.machineTotal - a.machineTotal), "高分");
+  take(takeAcrossScenarios(pool.filter((record) => Number.isFinite(record.machineTotal) && record.machineTotal < 60), count(quota.low), (a, b) => a.machineTotal - b.machineTotal), "低分");
+  take(takeAcrossScenarios(pool.filter((record) => Number.isFinite(record.machineTotal) && record.machineTotal > 80), count(quota.high), (a, b) => b.machineTotal - a.machineTotal), "高分");
 
   return picks;
 }
