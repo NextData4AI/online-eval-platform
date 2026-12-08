@@ -10,7 +10,7 @@ import { SessionDetailDialog } from "@/components/session-detail-dialog";
 import { downloadReviewWorkbook } from "@/lib/eval-export";
 import { filterOverview } from "@/lib/eval-overview";
 import { calibrationStats, datasetPlacement, inDataset, type DatasetView } from "@/lib/eval-dataset";
-import { ModeBadge, RelationBadge } from "@/components/annotation-badges";
+import { RelationBadge } from "@/components/annotation-badges";
 import { useEvalStore } from "@/lib/eval-store";
 
 export const Route = createFileRoute("/cases")({
@@ -111,7 +111,7 @@ function EvaluationDatasetPage() {
 
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <Table className="min-w-[1100px] table-fixed text-xs">
-            <TableHeader><TableRow><TableHead className="w-28">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead>问题</TableHead><TableHead className="w-24 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-24 text-center">人工评分</TableHead><TableHead className="w-24">标注结论</TableHead><TableHead className="w-20">标注模式</TableHead><TableHead className="w-24">人机关系</TableHead><TableHead className="w-28">{view === "回归" ? "回归状态" : "标注状态"}</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead className="w-28">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead>问题</TableHead><TableHead className="w-24 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-24 text-center">人工评分</TableHead><TableHead className="w-24">标注结论</TableHead><TableHead className="w-24">人机关系</TableHead><TableHead className="w-28">{view === "回归" ? "回归状态" : "标注状态"}</TableHead></TableRow></TableHeader>
             <TableBody>
               {visible.map((record) => {
                 const isReviewed = record.reviewStatus === "已复核";
@@ -124,12 +124,11 @@ function EvaluationDatasetPage() {
                   <TableCell><Badge variant="secondary" className={record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{record.machineConclusion}</Badge></TableCell>
                   <TableCell className="text-center font-mono">{isReviewed ? formatScore(record.humanTotal) : "—"}</TableCell>
                   <TableCell><Badge variant="secondary" className={!isReviewed ? "text-muted-foreground" : record.humanConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{isReviewed ? record.humanConclusion ?? "未填写" : "—"}</Badge></TableCell>
-                  <TableCell>{isReviewed ? <ModeBadge mode={record.annotationMode} /> : <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell><RelationBadge relation={placement?.relation} /></TableCell>
                   <TableCell>{view === "回归" ? <Badge variant={placement?.regression === "已入回归集" ? "default" : "secondary"}>{placement?.regression === "已入回归集" ? "已入回归集" : "待补充"}</Badge> : <Badge variant={isReviewed ? "default" : "secondary"}>{isReviewed ? "已标注" : "待标注"}</Badge>}</TableCell>
                 </TableRow>;
               })}
-              {!visible.length && <TableRow><TableCell colSpan={10} className="h-40 text-center text-muted-foreground">{!records.length ? "暂无评测数据，请先上传评测表" : view === "全部" ? "没有匹配的数据" : "这个数据集还没有会话，完成标注后会自动归入"}</TableCell></TableRow>}
+              {!visible.length && <TableRow><TableCell colSpan={9} className="h-40 text-center text-muted-foreground">{!records.length ? "暂无评测数据，请先上传评测表" : view === "全部" ? "没有匹配的数据" : "这个数据集还没有会话，完成标注后会自动归入"}</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>
