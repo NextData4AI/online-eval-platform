@@ -10,11 +10,10 @@ import type { EvalRecord } from "@/lib/eval-types";
 
 const QUOTA_KEY = "maimai_eval_sample_quota";
 
-const STEPS: Array<{ key: keyof SampleQuota; source: "反馈" | "低分" | "高分" | "分层抽样"; title: string; hint: string }> = [
+const STEPS: Array<{ key: keyof SampleQuota; source: "反馈" | "低分" | "高分"; title: string; hint: string }> = [
   { key: "priority", source: "反馈", title: "1. 反馈问题", hint: "点踩、点赞、用户纠正、转人工、工具调用失败。" },
   { key: "low", source: "低分", title: "2. 低分题", hint: "在同类场景内按机评分数从低到高选。" },
   { key: "high", source: "高分", title: "3. 高分题", hint: "在同类场景内按机评分数从高到低选，检查是否有错误答案被判高分。" },
-  { key: "stratified", source: "分层抽样", title: "4. 常规分层抽样", hint: "其余会话按场景与国家比例抽取；前三步没用完的名额会并到这里。" },
 ];
 
 export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]; onConfirm: (picks: ReturnType<typeof autoSample>) => void }) {
@@ -25,7 +24,7 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
     if (next) {
       try {
         const saved = JSON.parse(window.localStorage.getItem(QUOTA_KEY) ?? "null") as Partial<SampleQuota> | null;
-        if (saved) setQuota({ ...DEFAULT_QUOTA, ...saved });
+        if (saved) setQuota({ priority: saved.priority ?? DEFAULT_QUOTA.priority, low: saved.low ?? DEFAULT_QUOTA.low, high: saved.high ?? DEFAULT_QUOTA.high });
       } catch {
         setQuota(DEFAULT_QUOTA);
       }
@@ -37,7 +36,7 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
   const flagged = useMemo(() => available.filter((record) => prioritySignals(record).length > 0).length, [available]);
   const picks = useMemo(() => (open ? autoSample(records, quota) : []), [open, records, quota]);
   const summary = sampleSummary(picks);
-  const target = quota.priority + quota.low + quota.high + quota.stratified;
+  const target = quota.priority + quota.low + quota.high;
 
   function confirm() {
     window.localStorage.setItem(QUOTA_KEY, JSON.stringify(quota));
@@ -54,7 +53,7 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>自动抽样到标注队列</DialogTitle>
-          <DialogDescription>从还没进入标注队列的 {available.length} 条会话中，按下面四步依次抽取。其中命中反馈的有 {flagged} 条。</DialogDescription>
+          <DialogDescription>从还没进入标注队列的 {available.length} 条会话中，按下面三步依次抽取。其中命中反馈的有 {flagged} 条。</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           {STEPS.map((step) => (
@@ -71,7 +70,7 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
             </div>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">每日名额合计 <span className="font-mono font-semibold text-foreground">{target}</span> 条，本次实际可抽 <span className="font-mono font-semibold text-foreground">{picks.length}</span> 条{picks.length < target ? "（可抽会话不足）" : ""}。</p>
+        <p className="text-xs text-muted-foreground">每日名额合计 <span className="font-mono font-semibold text-foreground">{target}</span> 条，本次实际可抽 <span className="font-mono font-semibold text-foreground">{picks.length}</span> 条{picks.length < target ? "（符合抽样条件的会话不足）" : ""}。</p>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>取消</Button>
           <Button onClick={confirm} disabled={!picks.length}>加入标注队列</Button>

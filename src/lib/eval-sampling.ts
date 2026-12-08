@@ -4,14 +4,13 @@ export interface SampleQuota {
   priority: number;
   low: number;
   high: number;
-  stratified: number;
 }
 
-export const DEFAULT_QUOTA: SampleQuota = { priority: 24, low: 12, high: 12, stratified: 12 };
+export const DEFAULT_QUOTA: SampleQuota = { priority: 24, low: 12, high: 12 };
 
 export interface SamplePick {
   id: string;
-  source: Exclude<QueueSource, "手动添加" | "反馈/高风险">;
+  source: Exclude<QueueSource, "手动添加" | "反馈/高风险" | "分层抽样">;
   signals: string[];
 }
 
@@ -82,38 +81,8 @@ function takeAcrossScenarios(records: EvalRecord[], quota: number, compare: (a: 
   return picked;
 }
 
-/** 按「场景 × 国家」在总体中的占比分配名额（最大余数法），层内随机抽取。 */
-function takeStratified(records: EvalRecord[], quota: number, random: () => number): EvalRecord[] {
-  const total = Math.min(quota, records.length);
-  if (total <= 0) return [];
-  const strata = groupBy(records, (record) => `${record.scenario}|${record.country}`).map((items) => {
-    const exact = (items.length / records.length) * total;
-    return { items, count: Math.floor(exact), remainder: exact - Math.floor(exact) };
-  });
-  let left = total - strata.reduce((sum, stratum) => sum + stratum.count, 0);
-  for (const stratum of [...strata].sort((a, b) => b.remainder - a.remainder)) {
-    if (left <= 0) break;
-    if (stratum.count < stratum.items.length) {
-      stratum.count += 1;
-      left -= 1;
-    }
-  }
-  return strata.flatMap((stratum) => {
-    const pool = [...stratum.items];
-    const picked: EvalRecord[] = [];
-    while (picked.length < stratum.count && pool.length) {
-      const [record] = pool.splice(Math.floor(random() * pool.length), 1);
-      if (record) picked.push(record);
-    }
-    return picked;
-  });
-}
-
-/**
- * 自动抽样：反馈 → 同场景低分 → 同场景高分 → 按场景与国家分层。
- * 前三步用不完的名额并入分层抽样，让每日入队量保持稳定。
- */
-export function autoSample(records: EvalRecord[], quota: SampleQuota, random: () => number = Math.random): SamplePick[] {
+/** 自动抽样：反馈 → 同场景低分 → 同场景高分；未用完的名额不补抽。 */
+export function autoSample(records: EvalRecord[], quota: SampleQuota): SamplePick[] {
   let pool = records.filter((record) => !isQueued(record));
   const picks: SamplePick[] = [];
   const take = (items: EvalRecord[], source: SamplePick["source"]) => {
@@ -129,13 +98,11 @@ export function autoSample(records: EvalRecord[], quota: SampleQuota, random: ()
   take(takeAcrossScenarios(pool, count(quota.low), (a, b) => a.machineTotal - b.machineTotal), "低分");
   take(takeAcrossScenarios(pool, count(quota.high), (a, b) => b.machineTotal - a.machineTotal), "高分");
 
-  const target = count(quota.priority) + count(quota.low) + count(quota.high) + count(quota.stratified);
-  take(takeStratified(pool, target - picks.length, random), "分层抽样");
   return picks;
 }
 
 export function sampleSummary(picks: SamplePick[]): Record<SamplePick["source"], number> {
-  const summary = { "反馈": 0, 低分: 0, 高分: 0, 分层抽样: 0 };
+  const summary = { "反馈": 0, 低分: 0, 高分: 0 };
   for (const pick of picks) summary[pick.source] += 1;
   return summary;
 }
