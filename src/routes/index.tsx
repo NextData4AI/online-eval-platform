@@ -12,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useEvalStore } from "@/lib/eval-store";
 import { filterMachineOverview, mean, overviewStats } from "@/lib/eval-overview";
 import { calibrationStats } from "@/lib/eval-dataset";
@@ -119,23 +118,16 @@ function OverviewPage() {
     <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2"><ScenarioTable title="各场景机评结果" stats={stats.machineStats} /><ScenarioTable title="各场景人工评结果" stats={stats.scenarioStats} /><DimensionChart title="回答质量五维机评均分" data={stats.machineDimensions} machine /><DimensionChart title="回答质量五维人工评分" data={stats.answerDimensions} /></div>
     <section className="border-b border-border pb-5" aria-label="机评与人工结论对照">
       <h3 className="mb-3 text-sm font-semibold">机评与人工结论对照</h3>
-      <Tabs defaultValue="独立模式">
-        <TabsList aria-label="人机结论对照模式">
-          {stats.comparisonsByMode.map((item) => <TabsTrigger key={item.mode} value={item.mode}>{item.mode}</TabsTrigger>)}
-        </TabsList>
-        {stats.comparisonsByMode.map((item) => <TabsContent key={item.mode} value={item.mode}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <p>{item.mode === "独立模式" ? "以人工结论为基准，计入正式评测器准确率。" : "以人工结论为基准，一致情况仅作参考，不计入正式评测器准确率。"}</p>
-            <span className="font-mono">已标注 {item.total} 条</span>
+            <p>以人工结论为基准</p>
+            <span className="font-mono">已标注 {stats.comparisonTotal} 条</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {item.groups.map((group) => <div key={group.name} className="min-w-0 rounded-md bg-muted/60 p-3">
+            {stats.comparisons.map((group) => <div key={group.name} className="min-w-0 rounded-md bg-muted/60 p-3">
               <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">{group.relation}</span>{group.name}</p>
               <p className={`mt-2 font-mono text-2xl font-semibold ${group.tone}`}>{group.count}<span className="ml-2 text-xs font-normal text-muted-foreground">{format(group.percent, "%")}</span></p>
             </div>)}
           </div>
-        </TabsContent>)}
-      </Tabs>
     </section>
     <section className="min-w-0" aria-label="全量机评明细">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

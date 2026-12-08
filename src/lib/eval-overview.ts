@@ -22,6 +22,7 @@ export function overviewStats(records: EvalRecord[]) {
     return { name, count: items.length, passed, failed: items.length - passed, passRate: Math.round(passed / items.length * 1000) / 10, avgScore: mean(items.map((record) => record.machineTotal)) };
   });
   const machineDimensions = DIMENSION_META.map((dimension) => ({ name: dimension.label, score: mean(records.map((record) => record.machineScores[dimension.key])) }));
+  const comparisonTotal = reviewed.filter((record) => Boolean(record.humanConclusion)).length;
   const comparisons = [
     { name: "人工通过 · 机评通过", human: "通过", machine: "通过", tone: "text-success" },
     { name: "人工不通过 · 机评通过", human: "不通过", machine: "通过", tone: "text-destructive" },
@@ -29,18 +30,9 @@ export function overviewStats(records: EvalRecord[]) {
     { name: "人工不通过 · 机评不通过", human: "不通过", machine: "不通过", tone: "text-foreground" },
   ].map((group) => {
     const items = reviewed.filter((record) => record.humanConclusion === group.human && record.machineConclusion === group.machine);
-    return { ...group, relation: machineRelation(group.machine as "通过" | "不通过", group.human as "通过" | "不通过"), count: items.length, independent: items.filter((record) => record.annotationMode === "独立模式").length };
+    return { ...group, relation: machineRelation(group.machine as "通过" | "不通过", group.human as "通过" | "不通过"), count: items.length, percent: comparisonTotal ? Math.round(items.length / comparisonTotal * 1000) / 10 : undefined };
   });
-  const comparisonsByMode = (["独立模式", "快速模式"] as const).map((mode) => {
-    const items = reviewed.filter((record) => record.annotationMode === mode && Boolean(record.humanConclusion));
-    const total = items.length;
-    const groups = comparisons.map((group) => {
-      const count = items.filter((record) => record.humanConclusion === group.human && record.machineConclusion === group.machine).length;
-      return { ...group, count, percent: total ? Math.round(count / total * 1000) / 10 : undefined };
-    });
-    return { mode, total, groups };
-  });
-  return { comparisonsByMode, machineCount: records.length, reviewed, scenarios, scenarioStats, answerDimensions, executionDimensions, machineStats, machineDimensions, comparisons };
+  return { comparisonTotal, machineCount: records.length, reviewed, scenarios, scenarioStats, answerDimensions, executionDimensions, machineStats, machineDimensions, comparisons };
 }
 
 export function filterOverview(records: EvalRecord[], query: string, scenario: string, status: string) {
