@@ -13,6 +13,10 @@ export type IssueStatus = "待处理" | "处理中" | "待复测" | "已闭环";
 
 export type CasePoolType = "优秀案例" | "差案例库";
 
+export type AnnotationMode = "快速模式" | "独立模式";
+
+export type MachineRelation = "正确放行" | "正确识别" | "漏判" | "误判";
+
 export interface FiveDimScores {
   intent: number; // 意图识别 30% (0-5)
   accuracy: number; // 准确度 30% (0-5)
@@ -107,6 +111,13 @@ export interface EvalRecord {
   humanExecutionScores?: Partial<ExecutionScores>;
   humanExecutionTotal?: number;
   reviewDraft?: ReviewDraft;
+  // 标注模式：提交时记录；提交前看过机评的会话只能按快速模式标注
+  annotationMode?: AnnotationMode;
+  machineRevealed?: boolean;
+  // 回归测试候选集
+  regressionCandidate?: boolean;
+  expectedBehavior?: string;
+  passCriteria?: string;
   sourceRow?: Record<string, unknown>;
   materialSufficient?: boolean;
   missingType?: MissingContentType;

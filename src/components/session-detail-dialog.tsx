@@ -10,6 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+import { ModeBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
+import { datasetPlacement } from "@/lib/eval-dataset";
 import { ConversationTranscript } from "@/components/conversation-transcript";
 import { translateConversation } from "@/lib/eval-translation.functions";
 import { useEvalStore } from "@/lib/eval-store";
@@ -100,6 +106,42 @@ function TranslationStatus({ loading, error, onRetry }: { loading: boolean; erro
   );
 }
 
+function RegressionSection({ record }: { record: EvalRecord }) {
+  const { updateRecord } = useEvalStore();
+  const placement = datasetPlacement(record);
+  const [expected, setExpected] = useState(record.expectedBehavior ?? "");
+  const [criteria, setCriteria] = useState(record.passCriteria ?? "");
+  useEffect(() => {
+    setExpected(record.expectedBehavior ?? "");
+    setCriteria(record.passCriteria ?? "");
+  }, [record.id, record.expectedBehavior, record.passCriteria]);
+  if (!placement) return null;
+  return (
+    <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-label="回归测试">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold">回归测试候选集</h3>
+          <p className="mt-1 text-xs text-muted-foreground">{placement.pool === "Badcase" ? "Badcase 默认作为候选，非典型样本可移出。" : "Goodcase 可按需加入，作为典型样本。"}补充预期行为和通过标准后进入回归 Dataset。</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Label htmlFor={`regression-${record.id}`} className="text-xs">加入候选集</Label>
+          <Switch id={`regression-${record.id}`} checked={placement.candidate} onCheckedChange={(checked) => updateRecord(record.id, { regressionCandidate: checked })} />
+        </div>
+      </div>
+      {placement.candidate && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-1.5"><Label htmlFor={`expected-${record.id}`} className="text-xs">预期行为</Label><Textarea id={`expected-${record.id}`} rows={3} className="text-xs" value={expected} onChange={(event) => setExpected(event.target.value)} placeholder="AI 助手在这个问题上应该怎么做" /></div>
+          <div className="space-y-1.5"><Label htmlFor={`criteria-${record.id}`} className="text-xs">通过标准</Label><Textarea id={`criteria-${record.id}`} rows={3} className="text-xs" value={criteria} onChange={(event) => setCriteria(event.target.value)} placeholder="满足哪些条件才算回归通过" /></div>
+          <div className="flex items-center justify-between gap-3 md:col-span-2">
+            <span className="text-xs text-muted-foreground">当前状态：{placement.regression === "已入回归集" ? "已进入回归 Dataset" : "待补充预期行为和通过标准"}</span>
+            <Button size="sm" onClick={() => { updateRecord(record.id, { expectedBehavior: expected.trim(), passCriteria: criteria.trim() }); toast.success(expected.trim() && criteria.trim() ? "已进入回归 Dataset" : "已保存，补齐两项后进入回归 Dataset"); }}>保存回归信息</Button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialogProps) {
   const translate = useServerFn(translateConversation);
   const { updateRecord } = useEvalStore();
@@ -115,6 +157,7 @@ export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialo
   if (!record) return null;
 
   const reviewed = record.reviewStatus === "已复核";
+  const placement = datasetPlacement(record);
   const humanScale = record.humanScoreScale ?? 5;
   const hasTranslation = Boolean(record.translatedConversation || (record.translatedQuestion && record.translatedAnswer));
   const loading = translatingId === record.id;
@@ -172,7 +215,10 @@ export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialo
           <div className="flex flex-wrap gap-2 pt-1">
             <Badge variant="secondary">{record.scenario}</Badge>
             <Badge variant="outline">用户反馈：{record.userFeedback}</Badge>
+            {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">标注模式 <ModeBadge mode={record.annotationMode} /></span>}
+            {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">人机关系 <RelationBadge relation={placement?.relation} /></span>}
           </div>
+          {reviewed && <div className="pt-1"><PlacementChips record={record} /></div>}
         </DialogHeader>
 
         <div className="space-y-5 p-4 sm:p-6">
@@ -197,6 +243,8 @@ export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialo
               <p className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评不通过理由：</span>{record.machineFailReason || "评测表未填写"}</p>
             </section>
           </div>
+
+          {reviewed && <RegressionSection record={record} />}
 
           <section aria-label="对话记录详情">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

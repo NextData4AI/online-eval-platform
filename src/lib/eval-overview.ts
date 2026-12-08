@@ -1,3 +1,4 @@
+import { machineRelation } from "./eval-dataset";
 import { DIMENSION_META, EXECUTION_META, type EvalRecord } from "./eval-types";
 
 export function mean(values: Array<number | undefined>): number | undefined {
@@ -26,7 +27,10 @@ export function overviewStats(records: EvalRecord[]) {
     { name: "人工不通过 · 机评通过", human: "不通过", machine: "通过", tone: "text-destructive" },
     { name: "人工通过 · 机评不通过", human: "通过", machine: "不通过", tone: "text-warning" },
     { name: "人工不通过 · 机评不通过", human: "不通过", machine: "不通过", tone: "text-foreground" },
-  ].map((group) => ({ ...group, count: reviewed.filter((record) => record.humanConclusion === group.human && record.machineConclusion === group.machine).length }));
+  ].map((group) => {
+    const items = reviewed.filter((record) => record.humanConclusion === group.human && record.machineConclusion === group.machine);
+    return { ...group, relation: machineRelation(group.machine as "通过" | "不通过", group.human as "通过" | "不通过"), count: items.length, independent: items.filter((record) => record.annotationMode === "独立模式").length };
+  });
   return { reviewed, scenarios, scenarioStats, answerDimensions, executionDimensions, machineStats, machineDimensions, comparisons };
 }
 

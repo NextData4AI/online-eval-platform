@@ -14,7 +14,22 @@ import {
   Download,
   Languages,
   LoaderCircle,
+  EyeOff,
+  ArrowRight,
+  Wand2,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { ModeBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
+import { pendingMode, recordRelation } from "@/lib/eval-dataset";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +53,7 @@ import {
   DIMENSION_META,
   EXECUTION_META,
   calcWeightedScore,
+  type AnnotationMode,
   type EvalConclusion,
   type FiveDimScores,
   type ExecutionScores,
@@ -50,12 +66,12 @@ export const Route = createFileRoute("/review")({
       { title: "标注队列 | Maimai 评测运营平台" },
       {
         name: "description",
-        content: "在标注队列中查看原文与中文会话，填写回答质量、执行质量、人工结论和不通过理由。",
+        content: "按快速模式或独立模式标注会话：填写回答质量、执行质量、人工结论，提交后自动比对人机结果。",
       },
       { property: "og:title", content: "标注队列 | Maimai 评测运营平台" },
       {
         property: "og:description",
-        content: "查看原文与中文会话记录，逐维评估回答质量与执行质量，填写人工结论和不通过理由。",
+        content: "按快速模式或独立模式标注会话，提交后自动比对人机结果并沉淀到评测数据集。",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -63,6 +79,8 @@ export const Route = createFileRoute("/review")({
   }),
   component: ReviewWorkbenchPage,
 });
+
+const MODE_KEY = "maimai_eval_annotation_mode";
 
 function ReviewWorkbenchPage() {
   const translate = useServerFn(translateConversation);
@@ -81,6 +99,12 @@ function ReviewWorkbenchPage() {
   const [materialSufficient, setMaterialSufficient] = useState<boolean>(true);
   const [missingType, setMissingType] = useState<MissingContentType>("缺硬件资料/APP用户手册");
   const [failReason, setFailReason] = useState("");
+  const [queueMode, setQueueMode] = useState<AnnotationMode>("独立模式");
+  const [confirmEdit, setConfirmEdit] = useState(false);
+
+  useEffect(() => {
+    if (window.localStorage.getItem(MODE_KEY) === "快速模式") setQueueMode("快速模式");
+  }, []);
 
   const filtered = records.filter((r) =>
     statusFilter === "全部" ? true : r.reviewStatus === statusFilter,
@@ -102,6 +126,12 @@ function ReviewWorkbenchPage() {
     setFailReason(current.reviewDraft?.failReason ?? current.humanFailReason ?? "");
     setShowThinking(false);
   }, [current?.id]);
+
+  // 快速模式下机评对标注人可见：记下来，这条会话之后不能再算作独立标注。
+  const revealId = current && current.reviewStatus !== "已复核" && queueMode === "快速模式" && !current.machineRevealed ? current.id : "";
+  useEffect(() => {
+    if (revealId) updateRecord(revealId, { machineRevealed: true });
+  }, [revealId, updateRecord]);
 
   if (!current) {
     return (
@@ -129,6 +159,38 @@ function ReviewWorkbenchPage() {
   const shownQuestion = chinese ? current.translatedQuestion : current.question;
   const shownAnswer = chinese ? current.translatedAnswer : current.answer;
   const isReviewed = current.reviewStatus === "已复核";
+  const recordMode = isReviewed ? current.annotationMode : pendingMode(current, queueMode);
+  const machineVisible = isReviewed || recordMode === "快速模式";
+  const lockedToFast = !isReviewed && queueMode === "独立模式" && Boolean(current.machineRevealed);
+  const relation = recordRelation(current);
+  const pendingCount = records.filter((record) => record.reviewStatus !== "已复核").length;
+
+  function changeQueueMode(next: AnnotationMode) {
+    setQueueMode(next);
+    window.localStorage.setItem(MODE_KEY, next);
+  }
+
+  function goToNextPending() {
+    const index = records.findIndex((record) => record.id === current?.id);
+    const ordered = [...records.slice(index + 1), ...records.slice(0, index)];
+    const next = ordered.find((record) => record.reviewStatus !== "已复核");
+    if (next) setSelectedId(next.id);
+  }
+
+  function prefillFromMachine() {
+    if (!current) return;
+    const toScale = (value: number) => Math.round((value / 5) * scoreScale * 2) / 2;
+    setScores({
+      intent: toScale(current.machineScores.intent),
+      accuracy: toScale(current.machineScores.accuracy),
+      clarity: toScale(current.machineScores.clarity),
+      followup: toScale(current.machineScores.followup),
+      foxRelevance: toScale(current.machineScores.foxRelevance),
+    });
+    setConclusion(current.machineConclusion);
+    if (current.machineConclusion === "不通过" && !failReason.trim()) setFailReason(current.machineFailReason);
+    toast.success("已按机评结果预填，请逐项确认或修正");
+  }
 
   function handleSaveDraft() {
     if (!current) return;
@@ -175,7 +237,7 @@ function ReviewWorkbenchPage() {
     }
   }
 
-  function handleSubmitHumanReview() {
+  function handleSubmitHumanReview(confirmed = false) {
     if (!current) return;
     const error = validateReview({
       scores,
@@ -191,7 +253,13 @@ function ReviewWorkbenchPage() {
       return;
     }
     if (!filledScores || liveTotal === undefined || !conclusion) return;
+    // 独立标注提交后机评已可见，再修改就不再是独立判断。
+    if (isReviewed && current.annotationMode === "独立模式" && !confirmed) {
+      setConfirmEdit(true);
+      return;
+    }
     const patch = {
+      annotationMode: isReviewed ? ("快速模式" as const) : (recordMode ?? "独立模式"),
       reviewStatus: "已复核" as const,
       humanScores: filledScores,
       humanScoreScale: scoreScale,
@@ -205,7 +273,7 @@ function ReviewWorkbenchPage() {
     };
     updateRecord(current.id, patch);
 
-    toast.success("已提交人工标注");
+    toast.success(`已提交 · 人机关系：${conclusion === current.machineConclusion ? (conclusion === "通过" ? "正确放行" : "正确识别") : conclusion === "通过" ? "误判" : "漏判"}`);
   }
 
   return (
@@ -214,9 +282,18 @@ function ReviewWorkbenchPage() {
         <div className="flex items-center gap-2 text-sm">
           <span className="font-semibold">会话人工标注</span>
           <Badge variant="secondary">
-            已标注 {records.filter((record) => record.reviewStatus === "已复核").length} /{" "}
-            {records.length}
+            已标注 {records.length - pendingCount} / {records.length}
           </Badge>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-center">
+          <div className="flex rounded-lg bg-muted p-1" role="group" aria-label="人工标注模式">
+            {(["独立模式", "快速模式"] as const).map((item) => (
+              <Button key={item} type="button" size="sm" variant={queueMode === item ? "secondary" : "ghost"} className="h-7 px-3 text-xs" aria-pressed={queueMode === item} onClick={() => changeQueueMode(item)}>{item}</Button>
+            ))}
+          </div>
+          <span className="text-[11px] text-muted-foreground">
+            {queueMode === "独立模式" ? "提交前隐藏机评，结果用于校准评测器" : "可见机评并可预填，用于快速沉淀好坏案例"}
+          </span>
         </div>
         <Button variant="outline" size="sm" onClick={() => downloadReviewWorkbook(records)}>
           <Download className="mr-1.5 h-4 w-4" />
@@ -283,7 +360,7 @@ function ReviewWorkbenchPage() {
                       {item.question}
                     </p>
                     <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
-                      <span className="truncate">{item.scenario}</span>
+                      <span className="flex min-w-0 items-center gap-1"><span className="truncate">{item.scenario}</span>{item.reviewStatus === "已复核" && <RelationBadge relation={recordRelation(item)} />}</span>
                       <span className="flex items-center gap-1">
                         {item.userFeedback === "点踩" && (
                           <ThumbsDown className="h-3 w-3 text-destructive" />
@@ -389,12 +466,44 @@ function ReviewWorkbenchPage() {
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>回答质量 · 执行质量</span>
+              <span className="flex items-center gap-1.5">回答质量 · 执行质量 <ModeBadge mode={recordMode} /></span>
               <span>{current.reviewDraft ? "已保存草稿" : isReviewed ? "已标注" : "待填写"}</span>
             </div>
           </CardHeader>
           <ScrollArea className="flex-1 p-4">
             <div className="space-y-4">
+              {isReviewed && relation && (
+                <section className="space-y-2.5 rounded-lg border border-border bg-muted/40 p-3" aria-label="人机比对结果">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs"><span className="font-semibold">人机比对</span><RelationBadge relation={relation} /></div>
+                    {pendingCount > 0 && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={goToNextPending}>下一条待标注<ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">人工 {current.humanConclusion} · 机评 {current.machineConclusion}。已自动归入：</p>
+                  <PlacementChips record={current} />
+                </section>
+              )}
+              {!machineVisible && (
+                <div className="flex items-start gap-2 rounded-lg border border-dashed border-border p-3 text-[11px] text-muted-foreground" role="note">
+                  <EyeOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />独立模式：提交前不显示机评结论和理由，提交后自动比对。
+                </div>
+              )}
+              {machineVisible && (
+                <section className="space-y-2.5 rounded-lg border border-border bg-card p-3" aria-label="机器评测结果">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="font-semibold">机器评测</span>
+                      <Badge variant="secondary" className={current.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{current.machineConclusion}</Badge>
+                      <span className="font-mono text-muted-foreground">{current.machineTotal} / 100</span>
+                    </div>
+                    {!isReviewed && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={prefillFromMachine}><Wand2 className="mr-1 h-3.5 w-3.5" />按机评预填</Button>}
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
+                    {DIMENSION_META.map((dimension) => <span key={dimension.key}>{dimension.label} {current.machineScores[dimension.key]}/5</span>)}
+                  </div>
+                  <p className="whitespace-pre-wrap break-words text-[11px] leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评理由：</span>{current.machineFailReason || "评测表未填写"}</p>
+                  {lockedToFast && <p className="text-[11px] text-warning-foreground">这条会话已在快速模式下看过机评，只能按快速模式提交，不进入评测器校准集。</p>}
+                </section>
+              )}
               <ReviewScoreFields title="回答质量" dimensions={DIMENSION_META} scores={scores} scale={scoreScale} total={liveTotal}
                 onChange={(key, value) => setScores((previous) => {
                   const next = { ...previous };
@@ -502,7 +611,7 @@ function ReviewWorkbenchPage() {
                   <Save className="mr-1.5 h-3.5 w-3.5" />
                   保存草稿
                 </Button>
-                <Button onClick={handleSubmitHumanReview} size="sm">
+                <Button onClick={() => handleSubmitHumanReview()} size="sm">
                   <Send className="mr-1.5 h-3.5 w-3.5" />
                   {isReviewed ? "更新人工标注" : "提交人工标注"}
                 </Button>
@@ -513,6 +622,18 @@ function ReviewWorkbenchPage() {
           </ScrollArea>
         </Card>
       </div>
+      <AlertDialog open={confirmEdit} onOpenChange={setConfirmEdit}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>修改独立标注？</AlertDialogTitle>
+            <AlertDialogDescription>提交后你已经看到机评结果。修改后这条会话将改记为快速模式，并移出评测器校准集。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>保持不变</AlertDialogCancel>
+            <AlertDialogAction onClick={() => handleSubmitHumanReview(true)}>确认修改</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

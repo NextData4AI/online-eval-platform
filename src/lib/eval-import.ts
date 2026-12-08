@@ -184,6 +184,9 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       complete && executionComplete && humanConclusion && (humanConclusion !== "不通过" || humanFailReason),
     );
 
+    const annotationModeRaw = toStr(findCell(row, ["人工标注模式"]), "");
+    const expectedBehavior = toStr(findCell(row, ["回归预期行为"]), "");
+    const passCriteria = toStr(findCell(row, ["回归通过标准"]), "");
     records.push({
       id: `REC-${batchPrefix}-${idx + 1}`,
       seq,
@@ -216,6 +219,9 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       ),
       sourceRow: row,
       reviewStatus: reviewed ? "已复核" : "待复核",
+      ...(reviewed && (annotationModeRaw === "快速模式" || annotationModeRaw === "独立模式") ? { annotationMode: annotationModeRaw } : {}),
+      ...(expectedBehavior ? { expectedBehavior } : {}),
+      ...(passCriteria ? { passCriteria } : {}),
       ...(reviewed && complete && humanConclusion
         ? {
             humanScores: complete,
