@@ -1,5 +1,15 @@
 import { DIMENSION_META, EXECUTION_META, type ExecutionScores, type FiveDimScores, type ReviewDraft } from "./eval-types";
 
+export function initializeExecutionScores(saved: Partial<ExecutionScores> = {}): ExecutionScores {
+  return {
+    planning: saved.planning ?? "不适用",
+    retrieval: saved.retrieval ?? "不适用",
+    tools: saved.tools ?? "不适用",
+    verification: saved.verification ?? "不适用",
+    efficiency: saved.efficiency ?? "不适用",
+  };
+}
+
 export function completeScores(scores: Partial<FiveDimScores>, scale: 4 | 5 = 5): FiveDimScores | undefined {
   const { intent, accuracy, clarity, followup, foxRelevance } = scores;
   if (

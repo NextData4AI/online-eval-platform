@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeScores, validateReview, validateDraftScores, calcExecutionScore } from "@/lib/eval-review";
+import { completeScores, validateReview, validateDraftScores, calcExecutionScore, initializeExecutionScores } from "@/lib/eval-review";
 import { calcWeightedScore, type ReviewDraft } from "@/lib/eval-types";
 
 const draft: ReviewDraft = {
@@ -11,6 +11,15 @@ const draft: ReviewDraft = {
 };
 
 describe("人工填写提交", () => {
+  it("执行质量五个维度默认不适用且可直接提交", () => {
+    const executionScores = initializeExecutionScores();
+    expect(executionScores).toEqual({ planning: "不适用", retrieval: "不适用", tools: "不适用", verification: "不适用", efficiency: "不适用" });
+    expect(validateReview({ ...draft, executionScores })).toBeUndefined();
+    expect(calcExecutionScore(executionScores)).toBeUndefined();
+  });
+  it("已有评分和待核验项保持不变，仅空缺维度默认不适用", () => {
+    expect(initializeExecutionScores({ planning: 0, retrieval: 4, tools: "待核验" })).toEqual({ planning: 0, retrieval: 4, tools: "待核验", verification: "不适用", efficiency: "不适用" });
+  });
   it("执行质量五个维度必须完整填写", () => {
     expect(validateReview({ ...draft, executionScores: { planning: 4 } })).toBeDefined();
     expect(validateReview({ ...draft, executionScores: { planning: 4, retrieval: 4, tools: 4, verification: 4, efficiency: 4 } })).toBeUndefined();

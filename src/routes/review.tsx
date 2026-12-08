@@ -47,7 +47,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
-import { completeScores, validateReview, validateDraftScores, calcExecutionScore } from "@/lib/eval-review";
+import { completeScores, validateReview, validateDraftScores, calcExecutionScore, initializeExecutionScores } from "@/lib/eval-review";
 import { downloadReviewWorkbook } from "@/lib/eval-export";
 import {
   DIMENSION_META,
@@ -91,7 +91,7 @@ function ReviewWorkbenchPage() {
   const [selectedId, setSelectedId] = useState<string>(records[0]?.id ?? "");
   const [showThinking, setShowThinking] = useState(false);
   const [conversationLanguage, setConversationLanguage] = useState<"原文" | "中文翻译">("原文");
-  const [executionScores, setExecutionScores] = useState<Partial<ExecutionScores>>({});
+  const [executionScores, setExecutionScores] = useState<Partial<ExecutionScores>>(() => initializeExecutionScores());
 
   // Form state for independent human scoring
   const [scores, setScores] = useState<Partial<FiveDimScores>>({});
@@ -115,7 +115,7 @@ function ReviewWorkbenchPage() {
     if (!current) return;
     setSelectedId(current.id);
     setScores(current.reviewDraft?.scores ?? current.humanScores ?? {});
-    setExecutionScores(current.reviewDraft?.executionScores ?? current.humanExecutionScores ?? {});
+    setExecutionScores(initializeExecutionScores(current.reviewDraft?.executionScores ?? current.humanExecutionScores));
     setConclusion(current.reviewDraft?.conclusion ?? current.humanConclusion ?? "");
     setMaterialSufficient(
       current.reviewDraft?.materialSufficient ?? current.materialSufficient ?? true,
