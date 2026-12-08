@@ -11,7 +11,7 @@ import type { EvalRecord } from "@/lib/eval-types";
 const QUOTA_KEY = "maimai_eval_sample_quota";
 
 const STEPS: Array<{ key: keyof SampleQuota; source: "反馈" | "低分" | "高分"; title: string; hint: string }> = [
-  { key: "priority", source: "反馈", title: "1. 反馈问题", hint: "点踩、点赞、用户纠正、转人工、工具调用失败。" },
+  { key: "priority", source: "反馈", title: "1. 反馈问题", hint: "点踩、点赞。" },
   { key: "low", source: "低分", title: "2. 低分题", hint: "在同类场景内按机评分数从低到高选。" },
   { key: "high", source: "高分", title: "3. 高分题", hint: "在同类场景内按机评分数从高到低选，检查是否有错误答案被判高分。" },
 ];

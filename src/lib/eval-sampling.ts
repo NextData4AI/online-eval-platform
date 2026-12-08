@@ -19,27 +19,9 @@ export function isQueued(record: EvalRecord): boolean {
   return record.inQueue === true || record.reviewStatus === "已复核" || Boolean(record.reviewDraft);
 }
 
-function sourceFlag(record: EvalRecord, keyword: string): boolean {
-  const row = record.sourceRow ?? {};
-  return Object.entries(row).some(([key, value]) => {
-    const name = key.replace(/\s+/g, "");
-    const text = String(value ?? "").trim();
-    if (name.includes(keyword)) return /^(是|true|1|y|yes)$/i.test(text);
-    return name.includes("用户反馈") && text.includes(keyword);
-  });
-}
-
-function toolFailed(record: EvalRecord): boolean {
-  const text = record.toolSuccess.trim();
-  return /^(否|false|0|no|n)$/i.test(text) || text.includes("失败");
-}
-
-// 越靠前越优先：负反馈和异常先于正反馈。
+// 点踩优先于点赞。
 const SIGNALS: Array<{ label: string; test: (record: EvalRecord) => boolean }> = [
   { label: "点踩", test: (record) => record.userFeedback === "点踩" },
-  { label: "用户纠正", test: (record) => sourceFlag(record, "用户纠正") },
-  { label: "转人工", test: (record) => sourceFlag(record, "转人工") },
-  { label: "工具调用失败", test: toolFailed },
   { label: "点赞", test: (record) => record.userFeedback === "点赞" },
 ];
 
@@ -50,7 +32,7 @@ export function prioritySignals(record: EvalRecord): string[] {
 
 /** 总览标签使用真实反馈和已保存的抽样来源，不按分数阈值猜测低分/高分。 */
 export function samplingLabels(record: EvalRecord): string[] {
-  const labels = [...prioritySignals(record), ...(record.queueSignals ?? []).filter((label) => label !== "高风险场景")];
+  const labels = [...prioritySignals(record), ...(record.queueSignals ?? []).filter((label) => label === "点踩" || label === "点赞")];
   if (record.queueSource === "低分" || record.queueSource === "高分") labels.push(record.queueSource);
   return [...new Set(labels)];
 }

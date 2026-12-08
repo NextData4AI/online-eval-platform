@@ -39,13 +39,25 @@ describe("自动抽样", () => {
     expect(samplingLabels(rec("a", { queueSource: "高分" }))).toEqual(["高分"]);
     expect(samplingLabels(rec("b", { machineTotal: 100 }))).toEqual([]);
   });
-  it("点踩、点赞、用户纠正、转人工、工具调用失败都算优先信号", () => {
+  it("只有点踩和点赞是反馈优先信号", () => {
     expect(prioritySignals(rec("a", { userFeedback: "点踩" }))).toEqual(["点踩"]);
     expect(prioritySignals(rec("a", { userFeedback: "点赞" }))).toEqual(["点赞"]);
-    expect(prioritySignals(rec("a", { sourceRow: { 是否用户纠正: "是" } }))).toEqual(["用户纠正"]);
-    expect(prioritySignals(rec("a", { sourceRow: { 是否转人工: "是" } }))).toEqual(["转人工"]);
-    expect(prioritySignals(rec("a", { toolSuccess: "否" }))).toEqual(["工具调用失败"]);
+    expect(prioritySignals(rec("a", { sourceRow: { 是否用户纠正: "是" } }))).toEqual([]);
+    expect(prioritySignals(rec("a", { sourceRow: { 是否转人工: "是" } }))).toEqual([]);
+    expect(prioritySignals(rec("a", { toolSuccess: "否" }))).toEqual([]);
     expect(prioritySignals(rec("a", { toolSuccess: "是", sourceRow: { 是否转人工: "否" } }))).toEqual([]);
+  });
+
+  it.each([
+    ["用户纠正", { sourceRow: { 是否用户纠正: "是" } }],
+    ["转人工", { sourceRow: { 是否转人工: "是" } }],
+    ["工具调用失败", { toolSuccess: "否" }],
+  ] satisfies Array<[string, Partial<EvalRecord>]>)("%s不再优先抽样，历史对应标签也不显示", (label, patch) => {
+    const removed = rec("removed", { ...patch, queueSignals: [label] });
+    const records = [removed, rec("up", { userFeedback: "点赞" }), rec("down", { userFeedback: "点踩" })];
+    expect(ids(records, { priority: 5 }, "反馈")).toEqual(["down", "up"]);
+    expect(samplingLabels(removed)).toEqual([]);
+    expect(samplingLabels(rec("low", { ...patch, queueSource: "低分", queueSignals: [label] }))).toEqual(["低分"]);
   });
 
   it("优先抽样只选有反馈的会话，不因设备诊断场景优先入选", () => {
