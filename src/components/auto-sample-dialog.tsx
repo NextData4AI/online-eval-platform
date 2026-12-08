@@ -5,15 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { autoSample, DEFAULT_QUOTA, isQueued, prioritySignals, sampleSummary, type SampleQuota } from "@/lib/eval-sampling";
+import { autoSample, DEFAULT_QUOTA, isQueued, prioritySignals, restoreSampleQuota, sampleSummary, type SampleQuota } from "@/lib/eval-sampling";
 import type { EvalRecord } from "@/lib/eval-types";
 
 const QUOTA_KEY = "maimai_eval_sample_quota";
 
-const STEPS: Array<{ key: keyof SampleQuota; source: "反馈" | "低分" | "高分"; title: string; hint: string }> = [
-  { key: "priority", source: "反馈", title: "1. 反馈问题", hint: "点踩、点赞。" },
-  { key: "low", source: "低分", title: "2. 低分题", hint: "在同类场景内按机评分数从低到高选。" },
-  { key: "high", source: "高分", title: "3. 高分题", hint: "在同类场景内按机评分数从高到低选，检查是否有错误答案被判高分。" },
+const STEPS: Array<{ key: keyof SampleQuota; source: "点踩" | "点赞" | "低分" | "高分"; title: string; hint: string }> = [
+  { key: "down", source: "点踩", title: "1. 点踩问题", hint: "用户反馈为点踩的会话。" },
+  { key: "up", source: "点赞", title: "2. 点赞问题", hint: "用户反馈为点赞的会话。" },
+  { key: "low", source: "低分", title: "3. 低分题", hint: "在同类场景内按机评分数从低到高选。" },
+  { key: "high", source: "高分", title: "4. 高分题", hint: "在同类场景内按机评分数从高到低选，检查是否有错误答案被判高分。" },
 ];
 
 export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]; onConfirm: (picks: ReturnType<typeof autoSample>) => void }) {
@@ -23,8 +24,8 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
   function openChange(next: boolean) {
     if (next) {
       try {
-        const saved = JSON.parse(window.localStorage.getItem(QUOTA_KEY) ?? "null") as Partial<SampleQuota> | null;
-        if (saved) setQuota({ priority: saved.priority ?? DEFAULT_QUOTA.priority, low: saved.low ?? DEFAULT_QUOTA.low, high: saved.high ?? DEFAULT_QUOTA.high });
+        const saved = JSON.parse(window.localStorage.getItem(QUOTA_KEY) ?? "null") as (Partial<SampleQuota> & { priority?: number }) | null;
+        if (saved) setQuota(restoreSampleQuota(saved));
       } catch {
         setQuota(DEFAULT_QUOTA);
       }
@@ -36,7 +37,7 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
   const flagged = useMemo(() => available.filter((record) => prioritySignals(record).length > 0).length, [available]);
   const picks = useMemo(() => (open ? autoSample(records, quota) : []), [open, records, quota]);
   const summary = sampleSummary(picks);
-  const target = quota.priority + quota.low + quota.high;
+  const target = quota.down + quota.up + quota.low + quota.high;
 
   function confirm() {
     window.localStorage.setItem(QUOTA_KEY, JSON.stringify(quota));
@@ -53,7 +54,7 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>自动抽样到标注队列</DialogTitle>
-          <DialogDescription>从还没进入标注队列的 {available.length} 条会话中，按下面三步依次抽取。其中命中反馈的有 {flagged} 条。</DialogDescription>
+          <DialogDescription>从还没进入标注队列的 {available.length} 条会话中，按下面四步依次抽取。其中命中反馈的有 {flagged} 条。</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           {STEPS.map((step) => (

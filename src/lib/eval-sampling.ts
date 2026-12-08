@@ -1,16 +1,17 @@
 import type { EvalRecord, QueueSource } from "./eval-types";
 
 export interface SampleQuota {
-  priority: number;
+  down: number;
+  up: number;
   low: number;
   high: number;
 }
 
-export const DEFAULT_QUOTA: SampleQuota = { priority: 24, low: 12, high: 12 };
+export const DEFAULT_QUOTA: SampleQuota = { down: 12, up: 12, low: 12, high: 12 };
 
 export interface SamplePick {
   id: string;
-  source: Exclude<QueueSource, "手动添加" | "反馈/高风险" | "分层抽样">;
+  source: Extract<QueueSource, "点踩" | "点赞" | "低分" | "高分">;
   signals: string[];
 }
 
@@ -72,7 +73,16 @@ function takeAcrossScenarios(records: EvalRecord[], quota: number, compare: (a: 
   return picked;
 }
 
-/** 自动抽样：反馈 → 同场景低分 → 同场景高分；未用完的名额不补抽。 */
+/** 旧反馈总名额拆成点踩、点赞两份，保持原总量；新配额各自保存。 */
+export function restoreSampleQuota(saved: Partial<SampleQuota> & { priority?: number }): SampleQuota {
+  const legacy = saved.priority;
+  const validLegacy = typeof legacy === "number" && Number.isFinite(legacy) && legacy >= 0;
+  const down = validLegacy ? Math.ceil(legacy / 2) : DEFAULT_QUOTA.down;
+  const up = validLegacy ? Math.floor(legacy / 2) : DEFAULT_QUOTA.up;
+  return { down: saved.down ?? down, up: saved.up ?? up, low: saved.low ?? DEFAULT_QUOTA.low, high: saved.high ?? DEFAULT_QUOTA.high };
+}
+
+/** 自动抽样：点踩 → 点赞 → 同场景低分 → 同场景高分；各规则独立名额，不补抽。 */
 export function autoSample(records: EvalRecord[], quota: SampleQuota): SamplePick[] {
   let pool = records.filter((record) => !isQueued(record));
   const picks: SamplePick[] = [];
@@ -83,9 +93,10 @@ export function autoSample(records: EvalRecord[], quota: SampleQuota): SamplePic
   };
   const count = (value: number) => Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
 
-  const rank = (record: EvalRecord) => SIGNALS.findIndex((signal) => signal.test(record));
-  const flagged = pool.filter((record) => rank(record) >= 0).sort((a, b) => rank(a) - rank(b) || a.machineTotal - b.machineTotal);
-  take(flagged.slice(0, count(quota.priority)), "反馈");
+  for (const [feedback, limit] of [["点踩", quota.down], ["点赞", quota.up]] as const) {
+    const matches = pool.filter((record) => record.userFeedback === feedback).sort((a, b) => a.machineTotal - b.machineTotal);
+    take(matches.slice(0, count(limit)), feedback);
+  }
   take(takeAcrossScenarios(pool, count(quota.low), (a, b) => a.machineTotal - b.machineTotal), "低分");
   take(takeAcrossScenarios(pool, count(quota.high), (a, b) => b.machineTotal - a.machineTotal), "高分");
 
@@ -93,7 +104,7 @@ export function autoSample(records: EvalRecord[], quota: SampleQuota): SamplePic
 }
 
 export function sampleSummary(picks: SamplePick[]): Record<SamplePick["source"], number> {
-  const summary = { "反馈": 0, 低分: 0, 高分: 0 };
+  const summary = { 点踩: 0, 点赞: 0, 低分: 0, 高分: 0 };
   for (const pick of picks) summary[pick.source] += 1;
   return summary;
 }
