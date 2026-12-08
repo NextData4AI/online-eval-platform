@@ -111,7 +111,7 @@ function EvaluationDatasetPage() {
 
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <Table className="min-w-[1100px] table-fixed text-xs">
-            <TableHeader><TableRow><TableHead className="w-28">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead>问题（中文 / 原文）</TableHead><TableHead className="w-24 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-24 text-center">人工评分</TableHead><TableHead className="w-24">标注结论</TableHead><TableHead className="w-20">标注模式</TableHead><TableHead className="w-24">人机关系</TableHead><TableHead className="w-28">{view === "回归" ? "回归状态" : "标注状态"}</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead className="w-28">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead>问题</TableHead><TableHead className="w-24 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-24 text-center">人工评分</TableHead><TableHead className="w-24">标注结论</TableHead><TableHead className="w-20">标注模式</TableHead><TableHead className="w-24">人机关系</TableHead><TableHead className="w-28">{view === "回归" ? "回归状态" : "标注状态"}</TableHead></TableRow></TableHeader>
             <TableBody>
               {visible.map((record) => {
                 const isReviewed = record.reviewStatus === "已复核";
