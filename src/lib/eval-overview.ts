@@ -38,3 +38,12 @@ export function filterOverview(records: EvalRecord[], query: string, scenario: s
   const search = query.trim().toLocaleLowerCase();
   return records.filter((record) => (scenario === "全部" || record.scenario === scenario) && (status === "全部" || record.reviewStatus === status || record.humanConclusion === status && record.reviewStatus === "已复核") && (!search || [record.question, record.translatedQuestion, record.answer, record.country, record.plantName, record.humanFailReason, record.id].some((value) => value?.toLocaleLowerCase().includes(search))));
 }
+
+export function filterMachineOverview(records: EvalRecord[], query: string, scenario: string, conclusion: string) {
+  const search = query.trim().toLocaleLowerCase();
+  return records.filter((record) =>
+    (scenario === "全部" || record.scenario === scenario) &&
+    (conclusion === "全部" || record.machineConclusion === conclusion) &&
+    (!search || [record.question, record.translatedQuestion].some((value) => value?.toLocaleLowerCase().includes(search))),
+  );
+}

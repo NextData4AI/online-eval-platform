@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterOverview, mean, overviewStats } from "@/lib/eval-overview";
+import { filterMachineOverview, filterOverview, mean, overviewStats } from "@/lib/eval-overview";
 import type { EvalRecord } from "@/lib/eval-types";
 
 const base: EvalRecord = { id: "sample-1", seq: 1, date: "2026-12-07", isVoice: "否", plantName: "电站A", plantStatus: "正常", country: "中国", toolName: "无", toolSuccess: "无", userFeedback: "未评价", fromRecommendation: false, question: "功率查询", thinking: "", answer: "", context: "", scenario: "数据查询", machineScores: { intent: 5, accuracy: 5, clarity: 5, followup: 5, foxRelevance: 5 }, machineTotal: 100, machineConclusion: "通过", machineFailReason: "", reviewStatus: "待复核" };
@@ -39,5 +39,16 @@ describe("总览统计", () => {
     const completed = { ...base, reviewStatus: "已复核" as const, humanConclusion: "不通过" as const };
     expect(filterOverview([base, completed], "电站A", "数据查询", "不通过")).toEqual([completed]);
     expect(filterOverview([completed], "其他电站", "全部", "全部")).toHaveLength(0);
+  });
+  it("全量机评明细包含待标注记录，并按机评结论筛选", () => {
+    const failed: EvalRecord = { ...base, id: "failed", machineConclusion: "不通过", machineFailReason: "答案错误", reviewStatus: "已复核" };
+    expect(filterMachineOverview([base, failed], "", "全部", "通过")).toEqual([base]);
+    expect(filterMachineOverview([base, failed], "", "全部", "不通过")).toEqual([failed]);
+  });
+  it("全量机评明细搜索只匹配问题及中文译文", () => {
+    const translated = { ...base, translatedQuestion: "查询电站功率" };
+    expect(filterMachineOverview([base], "电站A", "全部", "全部")).toHaveLength(0);
+    expect(filterMachineOverview([translated], "中文译文", "全部", "全部")).toHaveLength(0);
+    expect(filterMachineOverview([translated], "查询电站", "全部", "全部")).toEqual([translated]);
   });
 });
