@@ -146,7 +146,7 @@ function OverviewPage() {
       <Table className="min-w-[1360px] table-fixed text-xs">
         <TableHeader><TableRow>
           <TableHead className="w-10"><Checkbox aria-label="勾选本页全部可选会话" checked={pageChecked} disabled={!pageSelectable.length} onCheckedChange={(value) => togglePage(value === true)} /></TableHead><TableHead className="w-24">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead className="w-72">问题（中文 / 原文）</TableHead>
-          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-56">机评不通过理由</TableHead><TableHead className="w-32">标注队列</TableHead><TableHead className="w-44">标签</TableHead><TableHead className="w-28">操作</TableHead>
+          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-56">机评理由</TableHead><TableHead className="w-32">标注队列</TableHead><TableHead className="w-44">标签</TableHead><TableHead className="w-28">操作</TableHead>
         </TableRow></TableHeader>
         <TableBody>
           {rows.map((record, index) => <TableRow key={record.id} data-state={selected.has(record.id) ? "selected" : undefined}>
