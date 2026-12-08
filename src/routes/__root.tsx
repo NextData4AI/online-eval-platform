@@ -83,16 +83,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Maimai 线上问题人工评测运营工作台" },
+      { title: "Maimai 评测运营平台" },
       {
         name: "description",
-        content: "FoxESS Maimai AI 助手线上问答人工复核、人机分歧仲裁、好坏案例沉淀与问题闭环跟踪工作台。",
+        content: "集中查看自动评测结果、完成会话人工标注，并管理可持续沉淀的评测数据集。",
       },
       { name: "author", content: "FoxESS AI 评测运营团队" },
-      { property: "og:title", content: "Maimai 线上问题人工评测运营工作台" },
+      { property: "og:title", content: "Maimai 评测运营平台" },
       {
         property: "og:description",
-        content: "FoxESS Maimai AI 助手线上问答人工复核、人机分歧仲裁、好坏案例沉淀与问题闭环跟踪工作台。",
+        content: "集中查看自动评测结果、完成会话人工标注，并管理可持续沉淀的评测数据集。",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

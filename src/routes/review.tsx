@@ -38,7 +38,6 @@ import {
   DIMENSION_META,
   EXECUTION_META,
   calcWeightedScore,
-  hasDivergence,
   type EvalConclusion,
   type FiveDimScores,
   type ExecutionScores,
@@ -48,12 +47,12 @@ import {
 export const Route = createFileRoute("/review")({
   head: () => ({
     meta: [
-      { title: "人工复核工作台 | Maimai 线上问题人工评测运营工作台" },
+      { title: "标注队列 | Maimai 评测运营平台" },
       {
         name: "description",
-        content: "查看原文与中文会话记录，逐维评估回答质量与执行质量，填写人工结论和不通过理由。",
+        content: "在标注队列中查看原文与中文会话，填写回答质量、执行质量、人工结论和不通过理由。",
       },
-      { property: "og:title", content: "人工复核工作台 | Maimai 线上问题人工评测运营工作台" },
+      { property: "og:title", content: "标注队列 | Maimai 评测运营平台" },
       {
         property: "og:description",
         content: "查看原文与中文会话记录，逐维评估回答质量与执行质量，填写人工结论和不通过理由。",
@@ -69,7 +68,7 @@ function ReviewWorkbenchPage() {
   const translate = useServerFn(translateConversation);
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
-  const { records, updateRecord, upsertIssueForRecord } = useEvalStore();
+  const { records, updateRecord } = useEvalStore();
   const [statusFilter, setStatusFilter] = useState<"全部" | "待复核" | "已复核">("全部");
   const [selectedId, setSelectedId] = useState<string>(records[0]?.id ?? "");
   const [showThinking, setShowThinking] = useState(false);
@@ -108,13 +107,12 @@ function ReviewWorkbenchPage() {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-lg flex-col items-center justify-center text-center">
         <div className="rounded-xl border border-dashed border-border bg-card p-8">
-          <h2 className="text-base font-semibold text-foreground">暂无待人工复核记录</h2>
+          <h2 className="text-base font-semibold text-foreground">暂无待标注会话</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            请上传每日待人工复核表（支持 .xlsx / .xls /
-            .csv），系统将自动解析问题、上下文、思考过程与答案。
+            请上传评测表（支持 .xlsx / .xls / .csv），系统将自动解析问题、上下文、思考过程、答案和自动评测结果。
           </p>
           <div className="mt-5 flex justify-center">
-            <UploadReviewButton size="default" label="上传待复核表 (.xlsx / .csv)" />
+            <UploadReviewButton size="default" label="上传评测表 (.xlsx / .csv)" />
           </div>
         </div>
       </div>
@@ -151,7 +149,7 @@ function ReviewWorkbenchPage() {
         missingType,
       },
     });
-    toast.success("草稿已保存，尚未提交复核");
+    toast.success("草稿已保存，尚未提交标注");
   }
 
   async function showChineseConversation() {
@@ -193,12 +191,6 @@ function ReviewWorkbenchPage() {
       return;
     }
     if (!filledScores || liveTotal === undefined || !conclusion) return;
-    const div = hasDivergence(
-      conclusion,
-      current.machineConclusion,
-      liveTotal,
-      current.machineTotal,
-    );
     const patch = {
       reviewStatus: "已复核" as const,
       humanScores: filledScores,
@@ -210,27 +202,19 @@ function ReviewWorkbenchPage() {
       humanFailReason: failReason.trim(),
       materialSufficient,
       ...(materialSufficient ? {} : { missingType }),
-      hasDivergence: div,
-      finalConclusion: conclusion,
-      finalScore: liveTotal,
-      divergenceResolved: !div,
     };
     updateRecord(current.id, patch);
 
-    if (!materialSufficient || conclusion === "不通过") {
-      upsertIssueForRecord({ ...current, ...patch });
-    }
-
-    toast.success("已提交独立人工评分");
+    toast.success("已提交人工标注");
   }
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm">
-          <span className="font-semibold">人工独立评分</span>
+          <span className="font-semibold">会话人工标注</span>
           <Badge variant="secondary">
-            已复核 {records.filter((record) => record.reviewStatus === "已复核").length} /{" "}
+            已标注 {records.filter((record) => record.reviewStatus === "已复核").length} /{" "}
             {records.length}
           </Badge>
         </div>
@@ -244,7 +228,7 @@ function ReviewWorkbenchPage() {
         <Card className="flex max-h-64 min-w-0 flex-col lg:col-span-12 xl:col-span-2 xl:max-h-none xl:h-[calc(100vh-7.5rem)]">
           <CardHeader className="space-y-2.5 border-b border-border p-3">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-semibold">抽样复核队列</CardTitle>
+              <CardTitle className="text-sm font-semibold">标注队列</CardTitle>
               <Badge variant="secondary" className="font-mono text-xs">
                 {filtered.length} 条
               </Badge>
@@ -255,13 +239,13 @@ function ReviewWorkbenchPage() {
                   key={tab}
                   type="button"
                   onClick={() => setStatusFilter(tab)}
-                  className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded px-1 py-1 text-[11px] font-medium transition-colors ${
                     statusFilter === tab
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {tab}
+                  {tab === "全部" ? "全部" : tab === "待复核" ? "待标注" : "已标注"}
                 </button>
               ))}
             </div>
@@ -291,7 +275,7 @@ function ReviewWorkbenchPage() {
                           variant={item.reviewStatus === "已复核" ? "default" : "secondary"}
                           className="px-1.5 py-0 text-[10px]"
                         >
-                          {item.reviewStatus}
+                          {item.reviewStatus === "已复核" ? "已标注" : "待标注"}
                         </Badge>
                       </div>
                     </div>
@@ -406,7 +390,7 @@ function ReviewWorkbenchPage() {
             </div>
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
               <span>回答质量 · 执行质量</span>
-              <span>{current.reviewDraft ? "已保存草稿" : isReviewed ? "已复核" : "待填写"}</span>
+              <span>{current.reviewDraft ? "已保存草稿" : isReviewed ? "已标注" : "待填写"}</span>
             </div>
           </CardHeader>
           <ScrollArea className="flex-1 p-4">
@@ -480,7 +464,7 @@ function ReviewWorkbenchPage() {
 
               {!materialSufficient && (
                 <div className="space-y-1.5 rounded-md border border-warning/40 bg-warning/10 p-3">
-                  <Label className="text-xs font-semibold">缺失内容分流（自动生成闭环工单）</Label>
+                  <Label className="text-xs font-semibold">缺失内容类型</Label>
                   <Select
                     value={missingType}
                     onValueChange={(v) => setMissingType(v as MissingContentType)}
@@ -501,7 +485,7 @@ function ReviewWorkbenchPage() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="human-fail-reason" className="text-xs">
-                  不通过原因 / 复核备注
+                  不通过原因 / 标注备注
                 </Label>
                 <Textarea
                   id="human-fail-reason"
@@ -520,7 +504,7 @@ function ReviewWorkbenchPage() {
                 </Button>
                 <Button onClick={handleSubmitHumanReview} size="sm">
                   <Send className="mr-1.5 h-3.5 w-3.5" />
-                  {isReviewed ? "更新人工复核" : "提交人工复核"}
+                  {isReviewed ? "更新人工标注" : "提交人工标注"}
                 </Button>
               </div>
 

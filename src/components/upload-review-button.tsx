@@ -14,7 +14,7 @@ interface UploadReviewButtonProps {
 export function UploadReviewButton({
   variant = "default",
   size = "sm",
-  label = "上传待复核表",
+  label = "上传评测表",
 }: UploadReviewButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
@@ -29,7 +29,7 @@ export function UploadReviewButton({
     try {
       const parsed = await parseReviewFile(file, records.length + 1);
       importRecords(parsed);
-      toast.success(`已导入 ${parsed.length} 条待人工复核记录`);
+      toast.success(`已导入 ${parsed.length} 条评测记录`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "表格解析失败，请检查文件格式";
       toast.error(message);

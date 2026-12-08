@@ -3,9 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   ClipboardCheck,
-  GitCompareArrows,
-  BookMarked,
-  ListChecks,
+  Database,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -31,10 +29,8 @@ import { useEvalStore } from "@/lib/eval-store";
 
 const NAV_ITEMS = [
   { title: "评测运营总览", url: "/" as const, icon: LayoutDashboard },
-  { title: "人工复核工作台", url: "/review" as const, icon: ClipboardCheck },
-  { title: "人机分歧处理", url: "/divergence" as const, icon: GitCompareArrows },
-  { title: "好坏案例集", url: "/cases" as const, icon: BookMarked },
-  { title: "问题记录总表", url: "/issues" as const, icon: ListChecks },
+  { title: "标注队列", url: "/review" as const, icon: ClipboardCheck },
+  { title: "评测数据集", url: "/cases" as const, icon: Database },
 ];
 
 function AppSidebar() {
@@ -53,7 +49,7 @@ function AppSidebar() {
         {!collapsed && (
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-foreground">Maimai 评测运营</div>
-            <div className="truncate text-[11px] text-muted-foreground">FoxESS 线上质量工作台</div>
+            <div className="truncate text-[11px] text-muted-foreground">自动评测 · 人工标注 · 数据集</div>
           </div>
         )}
       </SidebarHeader>
@@ -89,7 +85,7 @@ function AppSidebar() {
               <span className="font-mono text-primary">运营 admin</span>
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              可查看总览与分歧裁定，并沉淀案例与问题工单
+              可查看自动评测结果、完成会话标注并管理评测数据集
             </p>
           </div>
         </SidebarFooter>
@@ -103,11 +99,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     select: (router) => router.location.pathname,
   });
   const currentTitle =
-    NAV_ITEMS.find((i) => i.url === currentPath)?.title ?? "Maimai 评测运营工作台";
-  const { records, issues, clearAllData } = useEvalStore();
+    NAV_ITEMS.find((i) => i.url === currentPath)?.title ?? "Maimai 评测运营平台";
+  const { records, clearAllData } = useEvalStore();
 
   function handleClear() {
-    if (!window.confirm("确定清空当前所有评测记录和问题工单吗？清空后可重新上传表格。")) return;
+    if (!window.confirm("确定清空当前所有评测记录和标注结果吗？清空后可重新上传表格。")) return;
     clearAllData();
     toast.success("已清空全部数据");
   }
@@ -124,7 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <div className="flex items-center gap-2">
               <UploadReviewButton />
-              {(records.length > 0 || issues.length > 0) && (
+              {records.length > 0 && (
                 <Button type="button" variant="outline" size="sm" onClick={handleClear}>
                   <Trash2 className="mr-1.5 h-3.5 w-3.5" />
                   清空数据

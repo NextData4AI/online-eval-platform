@@ -180,7 +180,7 @@ export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialo
             <section className="rounded-xl border border-border bg-card p-4" aria-label="人工评分详情">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="text-xs text-muted-foreground">人工评分</p><p className="mt-1 font-mono text-3xl font-semibold">{reviewed ? record.humanTotal ?? "—" : "—"}</p></div>
-                <Badge variant="secondary" className={reviewed ? record.humanConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive" : "text-muted-foreground"}>{reviewed ? record.humanConclusion ?? "未填写" : "待复核"}</Badge>
+                <Badge variant="secondary" className={reviewed ? record.humanConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive" : "text-muted-foreground"}>{reviewed ? record.humanConclusion ?? "未填写" : "待标注"}</Badge>
               </div>
               <div className="mt-4"><AnswerScores scores={record.humanScores} scale={humanScale} tone="success" /></div>
               {record.humanExecutionScores && <ExecutionScoreList scores={record.humanExecutionScores} scale={humanScale} />}
@@ -192,9 +192,9 @@ export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialo
                 <div><p className="text-xs text-muted-foreground">机评评分</p><p className="mt-1 font-mono text-3xl font-semibold">{record.machineTotal}</p></div>
                 <Badge variant="secondary" className={record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{record.machineConclusion}</Badge>
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">{reviewed && record.humanTotal !== undefined ? `与人工差值 ${(record.machineTotal - record.humanTotal).toFixed(1)} · 结论${record.machineConclusion === record.humanConclusion ? "一致" : "分歧"}` : "等待人工复核后比较"}</p>
+              <p className="mt-2 text-xs text-muted-foreground">{reviewed && record.humanTotal !== undefined ? `与人工差值 ${(record.machineTotal - record.humanTotal).toFixed(1)} · 结论${record.machineConclusion === record.humanConclusion ? "一致" : "分歧"}` : "等待人工标注后比较"}</p>
               <div className="mt-4"><AnswerScores scores={record.machineScores} scale={5} tone="info" {...(reviewed && record.humanScores ? { comparison: record.humanScores, comparisonScale: humanScale } : {})} /></div>
-              <p className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评不通过理由：</span>{record.machineFailReason || "待复核表未填写"}</p>
+              <p className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评不通过理由：</span>{record.machineFailReason || "评测表未填写"}</p>
             </section>
           </div>
 
