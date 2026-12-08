@@ -31,7 +31,16 @@ export function overviewStats(records: EvalRecord[]) {
     const items = reviewed.filter((record) => record.humanConclusion === group.human && record.machineConclusion === group.machine);
     return { ...group, relation: machineRelation(group.machine as "通过" | "不通过", group.human as "通过" | "不通过"), count: items.length, independent: items.filter((record) => record.annotationMode === "独立模式").length };
   });
-  return { machineCount: records.length, reviewed, scenarios, scenarioStats, answerDimensions, executionDimensions, machineStats, machineDimensions, comparisons };
+  const comparisonsByMode = (["独立模式", "快速模式"] as const).map((mode) => {
+    const items = reviewed.filter((record) => record.annotationMode === mode && Boolean(record.humanConclusion));
+    const total = items.length;
+    const groups = comparisons.map((group) => {
+      const count = items.filter((record) => record.humanConclusion === group.human && record.machineConclusion === group.machine).length;
+      return { ...group, count, percent: total ? Math.round(count / total * 1000) / 10 : undefined };
+    });
+    return { mode, total, groups };
+  });
+  return { comparisonsByMode, machineCount: records.length, reviewed, scenarios, scenarioStats, answerDimensions, executionDimensions, machineStats, machineDimensions, comparisons };
 }
 
 export function filterOverview(records: EvalRecord[], query: string, scenario: string, status: string) {

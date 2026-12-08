@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useEvalStore } from "@/lib/eval-store";
 import { filterMachineOverview, mean, overviewStats } from "@/lib/eval-overview";
 import { calibrationStats } from "@/lib/eval-dataset";
@@ -116,7 +117,26 @@ function OverviewPage() {
       {kpis.map((kpi) => <div key={kpi.label} className="min-w-0 rounded-lg border border-border bg-card p-3.5"><p className="text-xs text-muted-foreground">{kpi.label}</p><p className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${kpi.tone}`}>{format(kpi.value)}<span className="ml-1 text-xs font-normal text-foreground">{kpi.unit}</span></p><p className="mt-2 text-[11px] text-muted-foreground">{kpi.detail}</p></div>)}
     </div>
     <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2"><ScenarioTable title="各场景机评结果" stats={stats.machineStats} /><ScenarioTable title="各场景人工评结果" stats={stats.scenarioStats} /><DimensionChart title="回答质量五维机评均分" data={stats.machineDimensions} machine /><DimensionChart title="回答质量五维人工评分" data={stats.answerDimensions} /></div>
-    <section className="border-b border-border pb-5" aria-label="机评与人工结论对照"><div className="mb-3"><h3 className="text-sm font-semibold">机评与人工结论对照</h3><p className="mt-1 text-xs text-muted-foreground">以人工结论为基准。只有独立模式的样本计入评测器准确率，快速模式仅作参考。</p></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{stats.comparisons.map((group) => <div key={group.name} className="rounded-md bg-muted/60 p-3"><p className="flex items-center gap-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">{group.relation}</span>{group.name}</p><p className={`mt-2 font-mono text-2xl font-semibold ${group.tone}`}>{group.count}<span className="ml-2 text-xs font-normal text-muted-foreground">{reviewed.length ? Math.round(group.count / reviewed.length * 1000) / 10 : 0}%</span></p><p className="mt-1 text-[11px] text-muted-foreground">独立 {group.independent} · 快速 {group.count - group.independent}</p></div>)}</div></section>
+    <section className="border-b border-border pb-5" aria-label="机评与人工结论对照">
+      <h3 className="mb-3 text-sm font-semibold">机评与人工结论对照</h3>
+      <Tabs defaultValue="独立模式">
+        <TabsList aria-label="人机结论对照模式">
+          {stats.comparisonsByMode.map((item) => <TabsTrigger key={item.mode} value={item.mode}>{item.mode}</TabsTrigger>)}
+        </TabsList>
+        {stats.comparisonsByMode.map((item) => <TabsContent key={item.mode} value={item.mode}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <p>{item.mode === "独立模式" ? "以人工结论为基准，计入正式评测器准确率。" : "以人工结论为基准，一致情况仅作参考，不计入正式评测器准确率。"}</p>
+            <span className="font-mono">已标注 {item.total} 条</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {item.groups.map((group) => <div key={group.name} className="min-w-0 rounded-md bg-muted/60 p-3">
+              <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">{group.relation}</span>{group.name}</p>
+              <p className={`mt-2 font-mono text-2xl font-semibold ${group.tone}`}>{group.count}<span className="ml-2 text-xs font-normal text-muted-foreground">{format(group.percent, "%")}</span></p>
+            </div>)}
+          </div>
+        </TabsContent>)}
+      </Tabs>
+    </section>
     <section className="min-w-0" aria-label="全量机评明细">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold">全量机评明细</h3>

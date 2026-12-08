@@ -5,6 +5,30 @@ import type { EvalRecord } from "@/lib/eval-types";
 const base: EvalRecord = { id: "sample-1", seq: 1, date: "2026-12-07", isVoice: "否", plantName: "电站A", plantStatus: "正常", country: "中国", toolName: "无", toolSuccess: "无", userFeedback: "未评价", fromRecommendation: false, question: "功率查询", thinking: "", answer: "", context: "", scenario: "数据查询", machineScores: { intent: 5, accuracy: 5, clarity: 5, followup: 5, foxRelevance: 5 }, machineTotal: 100, machineConclusion: "通过", machineFailReason: "", reviewStatus: "待复核" };
 
 describe("总览统计", () => {
+  it("独立模式对照只统计该模式已完成且有人工结论的会话，占比用本模式总量", () => {
+    const records: EvalRecord[] = [
+      { ...base, id: "ind-pass", annotationMode: "独立模式", reviewStatus: "已复核", humanConclusion: "通过" },
+      { ...base, id: "ind-miss", annotationMode: "独立模式", reviewStatus: "已复核", humanConclusion: "不通过" },
+      { ...base, id: "fast", annotationMode: "快速模式", reviewStatus: "已复核", humanConclusion: "不通过" },
+      { ...base, id: "draft", annotationMode: "独立模式", humanConclusion: "通过" },
+      { ...base, id: "missing", annotationMode: "独立模式", reviewStatus: "已复核" },
+      { ...base, id: "legacy", reviewStatus: "已复核", humanConclusion: "通过" },
+    ];
+    const independent = overviewStats(records).comparisonsByMode.find((item) => item.mode === "独立模式");
+    expect(independent?.total).toBe(2);
+    expect(independent?.groups.map((group) => [group.count, group.percent])).toEqual([[1, 50], [1, 50], [0, 0], [0, 0]]);
+  });
+  it("快速模式对照独立计算四类关系数量和占比，空模式无占比", () => {
+    const records: EvalRecord[] = [
+      { ...base, id: "fast-wrong", annotationMode: "快速模式", reviewStatus: "已复核", machineConclusion: "不通过", humanConclusion: "通过" },
+      { ...base, id: "fast-correct", annotationMode: "快速模式", reviewStatus: "已复核", machineConclusion: "不通过", humanConclusion: "不通过" },
+      { ...base, id: "ind", annotationMode: "独立模式", reviewStatus: "已复核", humanConclusion: "通过" },
+    ];
+    const fast = overviewStats(records).comparisonsByMode.find((item) => item.mode === "快速模式");
+    expect(fast?.total).toBe(2);
+    expect(fast?.groups.map((group) => [group.count, group.percent])).toEqual([[0, 0], [0, 0], [1, 50], [1, 50]]);
+    expect(overviewStats([]).comparisonsByMode.every((item) => item.total === 0 && item.groups.every((group) => group.percent === undefined))).toBe(true);
+  });
   it("机评数量包含未入队、待标注和已标注的全部机评会话", () => {
     const records: EvalRecord[] = [base, { ...base, id: "queued", inQueue: true }, { ...base, id: "completed", inQueue: true, reviewStatus: "已复核", humanConclusion: "通过" }];
     expect(overviewStats(records).machineCount).toBe(3);
