@@ -108,7 +108,7 @@ function OverviewPage() {
     setSelected(new Set());
   }
   const kpis = [
-    { label: "标注队列", value: queued.length, unit: "条", detail: `已标注 ${reviewed.length} / 待标注 ${queued.length - reviewed.length}`, tone: "text-foreground" },
+    { label: "机评数量", value: stats.machineCount, unit: "条", detail: "全量机评会话", tone: "text-foreground" },
     { label: "人工通过率", value: reviewed.length ? Math.round(humanPassed / reviewed.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${humanPassed} / 不通过 ${reviewed.length - humanPassed}`, tone: "text-info" },
     { label: "人工均分", value: mean(reviewed.map((record) => record.humanTotal)), unit: "分", detail: "满分 100 · 已标注", tone: "text-foreground" },
     { label: "机评通过率", value: records.length ? Math.round(machinePassed / records.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${machinePassed} / 共 ${records.length} 条`, tone: "text-foreground" },

@@ -31,7 +31,7 @@ export function overviewStats(records: EvalRecord[]) {
     const items = reviewed.filter((record) => record.humanConclusion === group.human && record.machineConclusion === group.machine);
     return { ...group, relation: machineRelation(group.machine as "通过" | "不通过", group.human as "通过" | "不通过"), count: items.length, independent: items.filter((record) => record.annotationMode === "独立模式").length };
   });
-  return { reviewed, scenarios, scenarioStats, answerDimensions, executionDimensions, machineStats, machineDimensions, comparisons };
+  return { machineCount: records.length, reviewed, scenarios, scenarioStats, answerDimensions, executionDimensions, machineStats, machineDimensions, comparisons };
 }
 
 export function filterOverview(records: EvalRecord[], query: string, scenario: string, status: string) {
