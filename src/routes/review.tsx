@@ -14,10 +14,9 @@ import {
   Download,
   Languages,
   LoaderCircle,
-  EyeOff,
   ArrowRight,
 } from "lucide-react";
-import { ModeBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
+import { PlacementChips, RelationBadge } from "@/components/annotation-badges";
 import { canAnnotateIndependently, recordRelation } from "@/lib/eval-dataset";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -55,12 +54,12 @@ export const Route = createFileRoute("/review")({
       { title: "标注队列 | Maimai 评测运营平台" },
       {
         name: "description",
-        content: "独立标注会话：填写回答质量、执行质量、人工结论，提交后自动比对人机结果。",
+        content: "人工标注会话：填写回答质量、执行质量、人工结论，提交后自动比对人机结果。",
       },
       { property: "og:title", content: "标注队列 | Maimai 评测运营平台" },
       {
         property: "og:description",
-        content: "独立标注会话，提交后自动比对人机结果并沉淀到评测数据集。",
+        content: "人工标注会话，提交后自动比对人机结果并沉淀到评测数据集。",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -141,7 +140,6 @@ function ReviewWorkbenchPage() {
   const shownQuestion = chinese ? current.translatedQuestion : current.question;
   const shownAnswer = chinese ? current.translatedAnswer : current.answer;
   const isReviewed = current.reviewStatus === "已复核";
-  const recordMode = isReviewed ? current.annotationMode : "独立模式";
   const machineVisible = isReviewed;
   const canAnnotate = canAnnotateIndependently(current);
   const relation = recordRelation(current);
@@ -241,12 +239,6 @@ function ReviewWorkbenchPage() {
           <Badge variant="secondary">
             已标注 {records.length - pendingCount} / {records.length}
           </Badge>
-        </div>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-center">
-          <ModeBadge mode="独立模式" />
-          <span className="text-[11px] text-muted-foreground">
-            提交前隐藏机评，结果用于校准评测器
-          </span>
         </div>
         <Button variant="outline" size="sm" onClick={() => downloadReviewWorkbook(records)}>
           <Download className="mr-1.5 h-4 w-4" />
@@ -419,7 +411,7 @@ function ReviewWorkbenchPage() {
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span className="flex items-center gap-1.5">回答质量 · 执行质量 <ModeBadge mode={recordMode} /></span>
+              <span>回答质量 · 执行质量</span>
               <span>{current.reviewDraft ? "已保存草稿" : isReviewed ? "已标注" : "待填写"}</span>
             </div>
           </CardHeader>
@@ -434,11 +426,6 @@ function ReviewWorkbenchPage() {
                   <p className="text-[11px] text-muted-foreground">人工 {current.humanConclusion} · 机评 {current.machineConclusion}。已自动归入：</p>
                   <PlacementChips record={current} />
                 </section>
-              )}
-              {!machineVisible && (
-                <div className="flex items-start gap-2 rounded-lg border border-dashed border-border p-3 text-[11px] text-muted-foreground" role="note">
-                  <EyeOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />独立模式：提交前不显示机评结论和理由，提交后自动比对。
-                </div>
               )}
               {machineVisible && (
                 <section className="space-y-2.5 rounded-lg border border-border bg-card p-3" aria-label="机器评测结果">
@@ -455,7 +442,7 @@ function ReviewWorkbenchPage() {
                   <p className="whitespace-pre-wrap break-words text-[11px] leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评理由：</span>{current.machineFailReason || "评测表未填写"}</p>
                 </section>
               )}
-              {!canAnnotate && <p className="text-xs text-muted-foreground">{isReviewed ? "已提交的标注仅供查看，避免看到机评后修改独立判断。" : "此会话此前已看过机评，本期暂不支持继续标注，原有草稿已保留。"}</p>}
+              {!canAnnotate && <p className="text-xs text-muted-foreground">{isReviewed ? "已提交的标注仅供查看。" : "此会话此前已看过机评，本期暂不支持继续标注，原有草稿已保留。"}</p>}
               <fieldset disabled={!canAnnotate} className="min-w-0 space-y-4 disabled:opacity-70">
               <ReviewScoreFields title="回答质量" dimensions={DIMENSION_META} scores={scores} scale={scoreScale} total={liveTotal}
                 onChange={(key, value) => setScores((previous) => {
