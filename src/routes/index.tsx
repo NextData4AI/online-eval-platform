@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Download, ListPlus, Search } from "lucide-react";
+import { ArrowRight, ListPlus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AutoSampleDialog } from "@/components/auto-sample-dialog";
@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useEvalStore } from "@/lib/eval-store";
-import { downloadReviewWorkbook } from "@/lib/eval-export";
 import { filterMachineOverview, mean, overviewStats } from "@/lib/eval-overview";
 import { calibrationStats } from "@/lib/eval-dataset";
 import { DIMENSION_META } from "@/lib/eval-types";
@@ -119,7 +118,7 @@ function OverviewPage() {
   return <div className="mx-auto max-w-[1440px] space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div><p className="mb-1 font-mono text-[10px] text-muted-foreground">MAIMAI · ONLINE EVALUATION</p><h2 className="text-2xl font-semibold">线上问题评测运营总览</h2><p className="mt-1 text-xs text-muted-foreground">{records.length ? `对话日期 ${dates[0]} — ${dates.at(-1)} · 共 ${records.length} 条会话` : '暂无评测数据'}</p></div>
-      <div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => downloadReviewWorkbook(visible)} disabled={!visible.length}><Download className="mr-1.5 h-3.5 w-3.5" />导出表格</Button><Button asChild variant="outline" size="sm"><Link to="/review">进入标注队列<ArrowRight className="ml-1.5 h-3.5 w-3.5" /></Link></Button></div>
+      <div className="flex gap-2"><Button asChild variant="outline" size="sm"><Link to="/review">进入标注队列<ArrowRight className="ml-1.5 h-3.5 w-3.5" /></Link></Button></div>
     </div>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
       {kpis.map((kpi) => <div key={kpi.label} className="min-w-0 rounded-lg border border-border bg-card p-3.5"><p className="text-xs text-muted-foreground">{kpi.label}</p><p className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${kpi.tone}`}>{format(kpi.value)}<span className="ml-1 text-xs font-normal text-foreground">{kpi.unit}</span></p><p className="mt-2 text-[11px] text-muted-foreground">{kpi.detail}</p></div>)}
