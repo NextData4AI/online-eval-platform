@@ -52,6 +52,13 @@ export function prioritySignals(record: EvalRecord): string[] {
   return SIGNALS.filter((signal) => signal.test(record)).map((signal) => signal.label);
 }
 
+/** 总览标签使用真实反馈和已保存的抽样来源，不按分数阈值猜测低分/高分。 */
+export function samplingLabels(record: EvalRecord): string[] {
+  const labels = [...prioritySignals(record), ...(record.queueSignals ?? [])];
+  if (record.queueSource === "低分" || record.queueSource === "高分") labels.push(record.queueSource);
+  return [...new Set(labels)];
+}
+
 function groupBy(records: EvalRecord[], key: (record: EvalRecord) => string): EvalRecord[][] {
   const groups = new Map<string, EvalRecord[]>();
   for (const record of records) {

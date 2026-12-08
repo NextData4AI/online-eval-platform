@@ -32,6 +32,7 @@ type ConversationLanguage = "对照" | "原文" | "中文";
 interface SessionDetailDialogProps {
   record: EvalRecord | null;
   onOpenChange: (open: boolean) => void;
+  machineOnly?: boolean;
 }
 
 function ScoreBar({ value, scale, tone = "info" }: { value: number | undefined; scale: number; tone?: "info" | "success" }) {
@@ -142,7 +143,7 @@ function RegressionSection({ record }: { record: EvalRecord }) {
   );
 }
 
-export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialogProps) {
+export function SessionDetailDialog({ record, onOpenChange, machineOnly = false }: SessionDetailDialogProps) {
   const translate = useServerFn(translateConversation);
   const { updateRecord } = useEvalStore();
   const [language, setLanguage] = useState<ConversationLanguage>("原文");
@@ -156,7 +157,7 @@ export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialo
 
   if (!record) return null;
 
-  const reviewed = record.reviewStatus === "已复核";
+  const reviewed = !machineOnly && record.reviewStatus === "已复核";
   const placement = datasetPlacement(record);
   const humanScale = record.humanScoreScale ?? 5;
   const hasTranslation = Boolean(record.translatedConversation || (record.translatedQuestion && record.translatedAnswer));
@@ -208,10 +209,10 @@ export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialo
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl gap-0 overflow-y-auto rounded-xl p-0 sm:max-w-6xl" aria-label={`会话 ${record.seq} 详情`}>
-        <DialogHeader className="border-b border-border px-5 py-4 pr-12 sm:px-6">
+      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl gap-0 overflow-y-auto rounded-xl p-0 sm:max-w-6xl" aria-label={`${machineOnly ? "机评" : "会话"} ${record.seq} 详情`}>
+        <DialogHeader className="min-w-0 border-b border-border px-5 py-4 pr-12 sm:px-6">
           <DialogDescription className="font-mono text-[11px]">会话 #{record.seq} · {record.date} · {record.country}</DialogDescription>
-          <DialogTitle className="mt-1 break-words text-xl">{record.plantName || `会话 ${record.seq}`}</DialogTitle>
+          <DialogTitle className="mt-1 break-words text-left text-xl">{machineOnly ? `机评详情 · ${record.plantName || `会话 ${record.seq}`}` : record.plantName || `会话 ${record.seq}`}</DialogTitle>
           <div className="flex flex-wrap gap-2 pt-1">
             <Badge variant="secondary">{record.scenario}</Badge>
             <Badge variant="outline">用户反馈：{record.userFeedback}</Badge>
@@ -221,9 +222,9 @@ export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialo
           {reviewed && <div className="pt-1"><PlacementChips record={record} /></div>}
         </DialogHeader>
 
-        <div className="space-y-5 p-4 sm:p-6">
-          <div className="grid items-start gap-4 lg:grid-cols-2">
-            <section className="rounded-xl border border-border bg-card p-4" aria-label="人工评分详情">
+        <div className="min-w-0 space-y-5 p-4 sm:p-6">
+          <div className={`grid min-w-0 grid-cols-1 items-start gap-4 ${machineOnly ? "" : "lg:grid-cols-2"}`}>
+            {!machineOnly && <section className="rounded-xl border border-border bg-card p-4" aria-label="人工评分详情">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="text-xs text-muted-foreground">人工评分</p><p className="mt-1 font-mono text-3xl font-semibold">{reviewed ? record.humanTotal ?? "—" : "—"}</p></div>
                 <Badge variant="secondary" className={reviewed ? record.humanConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive" : "text-muted-foreground"}>{reviewed ? record.humanConclusion ?? "未填写" : "待标注"}</Badge>
@@ -231,14 +232,14 @@ export function SessionDetailDialog({ record, onOpenChange }: SessionDetailDialo
               <div className="mt-4"><AnswerScores scores={record.humanScores} scale={humanScale} tone="success" /></div>
               {record.humanExecutionScores && <ExecutionScoreList scores={record.humanExecutionScores} scale={humanScale} />}
               {reviewed && <p className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground"><span className="font-medium text-foreground">人工不通过理由：</span>{record.humanFailReason || "无备注"}</p>}
-            </section>
+            </section>}
 
-            <section className="rounded-xl border border-border bg-card p-4" aria-label="机评评分详情">
+            <section className="min-w-0 rounded-xl border border-border bg-card p-4" aria-label="机评评分详情">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="text-xs text-muted-foreground">机评评分</p><p className="mt-1 font-mono text-3xl font-semibold">{record.machineTotal}</p></div>
                 <Badge variant="secondary" className={record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{record.machineConclusion}</Badge>
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">{reviewed && record.humanTotal !== undefined ? `与人工差值 ${(record.machineTotal - record.humanTotal).toFixed(1)} · 结论${record.machineConclusion === record.humanConclusion ? "一致" : "分歧"}` : "等待人工标注后比较"}</p>
+              {!machineOnly && <p className="mt-2 text-xs text-muted-foreground">{reviewed && record.humanTotal !== undefined ? `与人工差值 ${(record.machineTotal - record.humanTotal).toFixed(1)} · 结论${record.machineConclusion === record.humanConclusion ? "一致" : "分歧"}` : "等待人工标注后比较"}</p>}
               <div className="mt-4"><AnswerScores scores={record.machineScores} scale={5} tone="info" {...(reviewed && record.humanScores ? { comparison: record.humanScores, comparisonScale: humanScale } : {})} /></div>
               <p className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评不通过理由：</span>{record.machineFailReason || "评测表未填写"}</p>
             </section>

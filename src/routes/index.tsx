@@ -4,7 +4,8 @@ import { ListPlus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AutoSampleDialog } from "@/components/auto-sample-dialog";
-import { isQueued } from "@/lib/eval-sampling";
+import { isQueued, samplingLabels } from "@/lib/eval-sampling";
+import { SessionDetailDialog } from "@/components/session-detail-dialog";
 import type { EvalRecord } from "@/lib/eval-types";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,7 @@ function OverviewPage() {
   const { records, patchRecords } = useEvalStore();
   const [queueFilter, setQueueFilter] = useState("全部");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [scenario, setScenario] = useState("全部");
   const [conclusion, setConclusion] = useState("全部");
@@ -141,10 +143,10 @@ function OverviewPage() {
           <AutoSampleDialog records={records} onConfirm={(picks) => { patchRecords(new Map(picks.map((pick) => [pick.id, { inQueue: true, queueSource: pick.source, queueSignals: pick.signals }]))); setSelected(new Set()); }} />
         </div>
       </div>
-      <Table className="min-w-[1080px] table-fixed text-xs">
+      <Table className="min-w-[1360px] table-fixed text-xs">
         <TableHeader><TableRow>
           <TableHead className="w-10"><Checkbox aria-label="勾选本页全部可选会话" checked={pageChecked} disabled={!pageSelectable.length} onCheckedChange={(value) => togglePage(value === true)} /></TableHead><TableHead className="w-24">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead className="w-72">问题（中文 / 原文）</TableHead>
-          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-56">机评不通过理由</TableHead><TableHead className="w-32">标注队列</TableHead>
+          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-56">机评不通过理由</TableHead><TableHead className="w-32">标注队列</TableHead><TableHead className="w-44">标签</TableHead><TableHead className="w-28">操作</TableHead>
         </TableRow></TableHeader>
         <TableBody>
           {rows.map((record, index) => <TableRow key={record.id} data-state={selected.has(record.id) ? "selected" : undefined}>
@@ -155,11 +157,14 @@ function OverviewPage() {
             <TableCell><Badge variant="secondary" className={`whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px] ${record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>{record.machineConclusion}</Badge></TableCell>
             <TableCell><span className="line-clamp-2 break-words text-muted-foreground" title={record.machineFailReason}>{record.machineConclusion === "不通过" ? record.machineFailReason || "—" : "—"}</span></TableCell>
             <TableCell>{!isQueued(record) ? <span className="text-muted-foreground">未入队</span> : <div className="space-y-0.5"><Badge variant="secondary" className="whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px]">{record.reviewStatus === "已复核" ? "已标注" : "待标注"}</Badge>{record.inQueue && record.queueSource && <p className="line-clamp-2 text-[10px] text-muted-foreground" title={record.queueSignals?.join("、")}>{record.queueSource}{record.queueSource === "反馈/高风险" && record.queueSignals?.length ? `：${record.queueSignals.join("、")}` : ""}</p>}</div>}</TableCell>
+            <TableCell><div className="flex flex-wrap gap-1">{samplingLabels(record).length ? samplingLabels(record).map((label) => <Badge key={label} variant="outline" className="rounded-sm px-1.5 py-0 text-[10px]">{label}</Badge>) : <span className="text-muted-foreground">—</span>}</div></TableCell>
+            <TableCell><Button variant="ghost" size="sm" className="h-8 px-2 text-xs" aria-label={`查看第 ${(currentPage - 1) * 50 + index + 1} 行机评详情`} onClick={() => setDetailId(record.id)}>查看机评详情</Button></TableCell>
           </TableRow>)}
-          {!rows.length && <TableRow><TableCell colSpan={8} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}
+          {!rows.length && <TableRow><TableCell colSpan={10} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}
         </TableBody>
       </Table>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">机器评分为百分制 · 每页 50 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
     </section>
+    <SessionDetailDialog machineOnly record={records.find((record) => record.id === detailId) ?? null} onOpenChange={(open) => { if (!open) setDetailId(null); }} />
   </div>;
 }

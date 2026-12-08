@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoSample, isQueued, prioritySignals, sampleSummary } from "@/lib/eval-sampling";
+import { autoSample, isQueued, prioritySignals, sampleSummary, samplingLabels } from "@/lib/eval-sampling";
 import type { EvalRecord } from "@/lib/eval-types";
 
 const base: EvalRecord = { id: "s", seq: 1, date: "2026-12-08", isVoice: "否", plantName: "电站A", plantStatus: "正常", country: "中国", toolName: "无", toolSuccess: "-", userFeedback: "未评价", fromRecommendation: false, question: "功率查询", thinking: "", answer: "", context: "", scenario: "知识问答", machineScores: { intent: 5, accuracy: 5, clarity: 5, followup: 5, foxRelevance: 5 }, machineTotal: 80, machineConclusion: "通过", machineFailReason: "", reviewStatus: "待复核" };
@@ -17,6 +17,20 @@ describe("标注队列范围", () => {
 });
 
 describe("自动抽样", () => {
+  it("标签保留点赞反馈并去重", () => {
+    expect(samplingLabels(rec("a", { userFeedback: "点赞", queueSignals: ["点赞"] }))).toEqual(["点赞"]);
+  });
+  it("标签显示点踩反馈", () => {
+    expect(samplingLabels(rec("a", { userFeedback: "点踩" }))).toEqual(["点踩"]);
+  });
+  it("低分标签来自已保存的低分抽样来源，而非固定分数线", () => {
+    expect(samplingLabels(rec("a", { queueSource: "低分", machineTotal: 80 }))).toEqual(["低分"]);
+    expect(samplingLabels(rec("b", { machineTotal: 10 }))).toEqual([]);
+  });
+  it("高分标签来自已保存的高分抽样来源", () => {
+    expect(samplingLabels(rec("a", { queueSource: "高分" }))).toEqual(["高分"]);
+    expect(samplingLabels(rec("b", { machineTotal: 100 }))).toEqual([]);
+  });
   it("点踩、点赞、用户纠正、转人工、工具调用失败和高风险场景都算优先信号", () => {
     expect(prioritySignals(rec("a", { userFeedback: "点踩" }))).toEqual(["点踩"]);
     expect(prioritySignals(rec("a", { userFeedback: "点赞" }))).toEqual(["点赞"]);
