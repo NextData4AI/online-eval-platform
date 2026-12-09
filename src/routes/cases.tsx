@@ -13,7 +13,7 @@ import { calibrationStats, datasetPlacement, inDataset, type DatasetView } from 
 import { RelationBadge } from "@/components/annotation-badges";
 import { useEvalStore } from "@/lib/eval-store";
 import { useDemoSession } from "@/components/demo-session";
-import { operatorDatasetRecords } from "@/lib/eval-assignment";
+import { operatorDatasetRecords, QUEUE_RECIPIENTS } from "@/lib/eval-assignment";
 
 export const Route = createFileRoute("/cases")({
   head: () => ({
@@ -47,12 +47,11 @@ function EvaluationDatasetPage() {
   const records = operatorDatasetRecords(allRecords, role, operatorId);
   const [query, setQuery] = useState("");
   const [scenario, setScenario] = useState("全部");
-  const [status, setStatus] = useState("全部");
   const [view, setView] = useState<DatasetView>("全部");
   const [relation, setRelation] = useState("全部");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const scenarios = Array.from(new Set(records.map((record) => record.scenario)));
-  const visible = filterOverview(records, query, scenario, status).filter((record) => inDataset(record, view) && (relation === "全部" || datasetPlacement(record)?.relation === relation));
+  const visible = filterOverview(records, query, scenario, "全部").filter((record) => inDataset(record, view) && (relation === "全部" || datasetPlacement(record)?.relation === relation));
   const calibration = calibrationStats(records.filter((record) => inDataset(record, "校准")));
   const regressionReady = records.filter((record) => datasetPlacement(record)?.regression === "已入回归集").length;
   const selectedRecord = records.find((record) => record.id === selectedId) ?? null;
@@ -106,18 +105,19 @@ function EvaluationDatasetPage() {
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             <div className="relative min-w-0 flex-1 sm:w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="搜索数据集问题" placeholder="搜索问题" value={query} onChange={(event) => setQuery(event.target.value)} className="pl-8" /></div>
             <Select value={scenario} onValueChange={setScenario}><SelectTrigger className="w-36" aria-label="数据集场景筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部场景</SelectItem>{scenarios.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
-            <Select value={status} onValueChange={setStatus}><SelectTrigger className="w-32" aria-label="数据集标注状态"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部状态</SelectItem><SelectItem value="待复核">待标注</SelectItem><SelectItem value="已复核">已标注</SelectItem></SelectContent></Select>
             <Select value={relation} onValueChange={setRelation}><SelectTrigger className="w-32" aria-label="人机关系筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部人机关系</SelectItem>{["正确放行", "正确识别", "漏判", "误判"].map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
           </div>
         </div>
 
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <Table className="min-w-[1100px] table-fixed text-xs">
-            <TableHeader><TableRow><TableHead className="w-28">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead>问题</TableHead><TableHead className="w-24 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-24 text-center">人工评分</TableHead><TableHead className="w-24">标注结论</TableHead><TableHead className="w-24">人机关系</TableHead><TableHead className="w-28">{view === "回归" ? "回归状态" : "标注状态"}</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead className="w-28">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead>问题</TableHead><TableHead className="w-24 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-24 text-center">人工评分</TableHead><TableHead className="w-24">标注结论</TableHead><TableHead className="w-24">人机关系</TableHead><TableHead className="w-28">标注人</TableHead>{view === "回归" && <TableHead className="w-28">回归状态</TableHead>}</TableRow></TableHeader>
             <TableBody>
               {visible.map((record) => {
                 const isReviewed = record.reviewStatus === "已复核";
                 const placement = datasetPlacement(record);
+                const reviewerId = record.reviewedByOperatorId ?? (isReviewed ? record.assignedOperatorId : undefined);
+                const reviewerName = QUEUE_RECIPIENTS.find((recipient) => recipient.id === reviewerId)?.name ?? "—";
                 return <TableRow key={record.id} className="cursor-pointer focus-within:bg-muted/50" onClick={() => setSelectedId(record.id)}>
                   <TableCell className="whitespace-nowrap font-mono text-muted-foreground">{record.date}</TableCell>
                   <TableCell>{record.scenario}</TableCell>
@@ -127,10 +127,11 @@ function EvaluationDatasetPage() {
                   <TableCell className="text-center font-mono">{isReviewed ? formatScore(record.humanTotal) : "—"}</TableCell>
                   <TableCell><Badge variant="secondary" className={!isReviewed ? "text-muted-foreground" : record.humanConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{isReviewed ? record.humanConclusion ?? "未填写" : "—"}</Badge></TableCell>
                   <TableCell><RelationBadge relation={placement?.relation} /></TableCell>
-                  <TableCell>{view === "回归" ? <Badge variant={placement?.regression === "已入回归集" ? "default" : "secondary"}>{placement?.regression === "已入回归集" ? "已入回归集" : "待补充"}</Badge> : <Badge variant={isReviewed ? "default" : "secondary"}>{isReviewed ? "已标注" : "待标注"}</Badge>}</TableCell>
+                  <TableCell className="whitespace-nowrap">{reviewerName}</TableCell>
+                  {view === "回归" && <TableCell><Badge variant={placement?.regression === "已入回归集" ? "default" : "secondary"}>{placement?.regression === "已入回归集" ? "已入回归集" : "待补充"}</Badge></TableCell>}
                 </TableRow>;
               })}
-              {!visible.length && <TableRow><TableCell colSpan={9} className="h-40 text-center text-muted-foreground">{!records.length ? "暂无评测数据，请先上传评测表" : view === "全部" ? "没有匹配的数据" : "暂无已选择的会话"}</TableCell></TableRow>}
+              {!visible.length && <TableRow><TableCell colSpan={view === "回归" ? 10 : 9} className="h-40 text-center text-muted-foreground">{!records.length ? "暂无评测数据，请先上传评测表" : view === "全部" ? "没有匹配的数据" : "暂无已选择的会话"}</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>
