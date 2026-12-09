@@ -114,6 +114,7 @@ export interface EvalRecord {
   humanExecutionTotal?: number;
   reviewDraft?: ReviewDraft;
   reviewedByOperatorId?: string;
+  reviewedByName?: string;
   // 标注模式：提交时记录；提交前看过机评的会话只能按快速模式标注
   annotationMode?: AnnotationMode;
   machineRevealed?: boolean;

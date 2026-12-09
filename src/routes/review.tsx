@@ -37,6 +37,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
 import { isQueued } from "@/lib/eval-sampling";
+import { currentReviewerPatch } from "@/lib/eval-operator";
 import { completeScores, validateReview, validateDraftScores, calcExecutionScore, initializeExecutionScores } from "@/lib/eval-review";
 import { downloadReviewWorkbook } from "@/lib/eval-export";
 import {
@@ -218,6 +219,7 @@ function ReviewWorkbenchPage() {
     }
     if (!filledScores || liveTotal === undefined || !conclusion) return;
     const patch = {
+      ...currentReviewerPatch(),
       annotationMode: "独立模式" as const,
       reviewStatus: "已复核" as const,
       humanScores: filledScores,

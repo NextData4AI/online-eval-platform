@@ -12,6 +12,7 @@ import { filterOverview } from "@/lib/eval-overview";
 import { calibrationStats, datasetPlacement, inDataset, type DatasetView } from "@/lib/eval-dataset";
 import { RelationBadge } from "@/components/annotation-badges";
 import { useEvalStore } from "@/lib/eval-store";
+import { reviewerName } from "@/lib/eval-operator";
 
 export const Route = createFileRoute("/cases")({
   head: () => ({
@@ -112,8 +113,7 @@ function EvaluationDatasetPage() {
               {visible.map((record) => {
                 const isReviewed = record.reviewStatus === "已复核";
                 const placement = datasetPlacement(record);
-                const reviewerId = record.reviewedByOperatorId ?? (isReviewed ? record.assignedOperatorId : undefined);
-                const reviewerName = reviewerId ? "历史标注" : "—";
+                const reviewer = reviewerName(record);
                 return <TableRow key={record.id} className="cursor-pointer focus-within:bg-muted/50" onClick={() => setSelectedId(record.id)}>
                   <TableCell className="whitespace-nowrap font-mono text-muted-foreground">{record.date}</TableCell>
                   <TableCell>{record.scenario}</TableCell>
@@ -123,7 +123,7 @@ function EvaluationDatasetPage() {
                   <TableCell className="text-center font-mono">{isReviewed ? formatScore(record.humanTotal) : "—"}</TableCell>
                   <TableCell><Badge variant="secondary" className={!isReviewed ? "text-muted-foreground" : record.humanConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{isReviewed ? record.humanConclusion ?? "未填写" : "—"}</Badge></TableCell>
                   <TableCell><RelationBadge relation={placement?.relation} /></TableCell>
-                  <TableCell className="whitespace-nowrap">{reviewerName}</TableCell>
+                  <TableCell className="whitespace-nowrap">{reviewer}</TableCell>
                   {view === "回归" && <TableCell><Badge variant={placement?.regression === "已入回归集" ? "default" : "secondary"}>{placement?.regression === "已入回归集" ? "已入回归集" : "待补充"}</Badge></TableCell>}
                 </TableRow>;
               })}

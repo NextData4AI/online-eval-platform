@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Activity, BookOpen, ChevronDown, ChevronRight, ClipboardCheck, Database, FileText, FlaskConical, Globe, LayoutDashboard, Settings, SlidersHorizontal, Wrench, Bell, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CURRENT_OPERATOR } from "@/lib/eval-operator";
 import { Sidebar, SidebarContent, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 
 const NAV_ITEMS = [
@@ -55,7 +56,7 @@ function AdminWorkspace({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 items-center gap-2"><SidebarTrigger aria-label="展开或收起导航" /><span className="truncate text-sm font-semibold">Maimai - AI助手后台</span></div>
       <div className="flex shrink-0 items-center gap-4 text-xs">
         <div className="hidden items-center gap-1.5 text-muted-foreground sm:flex"><Globe className="size-3.5" /><span>简体中文</span></div>
-        <div className="flex items-center gap-1.5 text-foreground" aria-label="当前用户展示：xiaorui"><UserRound className="size-3.5" /><span>xiaorui</span></div>
+        <div className="flex items-center gap-1.5 text-foreground" aria-label={`当前用户展示：${CURRENT_OPERATOR.displayName}`}><UserRound className="size-3.5" /><span>{CURRENT_OPERATOR.displayName}</span></div>
       </div>
     </header>
     <div className="flex min-h-svh w-full pt-12">
