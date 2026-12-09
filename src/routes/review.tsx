@@ -108,6 +108,8 @@ function ReviewWorkbenchPage() {
     );
     setFailReason(current.reviewDraft?.failReason ?? current.humanFailReason ?? "");
     setShowThinking(false);
+    setConversationLanguage("原文");
+    setTranslationError("");
   }, [current?.id]);
 
   if (!current) {
@@ -136,7 +138,7 @@ function ReviewWorkbenchPage() {
   const filledScores = completeScores(scores, scoreScale);
   const liveTotal = filledScores ? calcWeightedScore(filledScores, scoreScale) : undefined;
   const executionTotal = calcExecutionScore(executionScores, scoreScale);
-  const chinese = conversationLanguage === "中文翻译";
+  const chinese = conversationLanguage === "中文翻译" && Boolean(current.translatedConversation || (current.translatedQuestion && current.translatedAnswer));
   const fullConversation = chinese ? current.translatedConversation : current.originalConversation;
   const shownContext = chinese ? current.translatedContext : current.context;
   const shownQuestion = chinese ? current.translatedQuestion : current.question;
@@ -349,23 +351,18 @@ function ReviewWorkbenchPage() {
               <span>用户反馈：{current.userFeedback}</span>
             </div>
           </CardHeader>
-          <div className="flex gap-2 border-b border-border px-4 py-3" aria-label="会话语言">
-            {(["原文", "中文翻译"] as const).map((language) => (
-              <Button key={language} variant={conversationLanguage === language ? "secondary" : "ghost"} size="sm"
-                aria-pressed={conversationLanguage === language} onClick={() => language === "中文翻译" ? void showChineseConversation() : setConversationLanguage(language)}>
-                {language === "原文" ? "原文对话记录" : "中文翻译对话记录"}
-              </Button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <span className="text-sm font-semibold">{chinese ? "对话记录（已翻译）" : "原文对话记录"}</span>
+            <Button variant="outline" size="sm" disabled={Boolean(translatingId)}
+              onClick={() => chinese ? setConversationLanguage("原文") : void showChineseConversation()}>
+              {translatingId === current.id ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Languages className="mr-1.5 h-4 w-4" />}
+              {translatingId === current.id ? "翻译中…" : chinese ? "查看原文" : "一键翻译"}
+            </Button>
           </div>
           <ScrollArea className="flex-1 p-4">
             <div className="space-y-4 break-words">
-              {chinese && translatingId === current.id && <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />正在翻译为中文…</div>}
-              {chinese && !fullConversation && translatingId !== current.id && !(current.translatedQuestion && current.translatedAnswer) && (
-                <div className="space-y-2">
-                  {translationError && <p role="alert" className="text-xs text-destructive">{translationError}</p>}
-                  <Button size="sm" variant="outline" onClick={() => void showChineseConversation()} disabled={Boolean(translatingId)}><Languages className="h-4 w-4" />翻译为中文</Button>
-                </div>
-              )}
+              {translatingId === current.id && <div role="status" className="text-sm text-muted-foreground">正在翻译为中文…</div>}
+              {translationError && !chinese && <p role="alert" className="text-xs text-destructive">{translationError}</p>}
               <ConversationTranscript
                 conversation={fullConversation}
                 context={shownContext}
