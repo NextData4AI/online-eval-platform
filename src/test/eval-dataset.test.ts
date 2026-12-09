@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calibrationStats, canAnnotateIndependently, datasetSelectionPatch, datasetPlacement, inDataset, machineRelation, pendingMode } from "@/lib/eval-dataset";
+import { calibrationStats, canAnnotateIndependently, datasetGuidance, datasetSelectionPatch, datasetPlacement, inDataset, machineRelation, pendingMode } from "@/lib/eval-dataset";
 import type { EvalRecord } from "@/lib/eval-types";
 import * as XLSX from "xlsx";
 import { createReviewWorkbook } from "@/lib/eval-export";
@@ -23,6 +23,25 @@ describe("人机评测关系", () => {
 });
 
 describe("数据集流转", () => {
+  it("正确放行建议Goodcase、回归按需、校准抽样，两个系统均无需优化", () => {
+    expect(datasetGuidance(done({ humanConclusion: "通过" }))).toEqual({ relation: "正确放行", consistent: true, pool: "Goodcase", regression: "按需加入", calibration: "抽样加入", assistantNeedsRepair: false, evaluatorNeedsOptimization: false });
+  });
+  it("正确识别建议Badcase、回归优先、校准抽样，仅AI助手需修复", () => {
+    expect(datasetGuidance(done({ machineConclusion: "不通过", humanConclusion: "不通过" }))).toEqual({ relation: "正确识别", consistent: true, pool: "Badcase", regression: "优先加入", calibration: "抽样加入", assistantNeedsRepair: true, evaluatorNeedsOptimization: false });
+  });
+  it("漏判建议Badcase、回归及校准优先，两个系统均需优化", () => {
+    expect(datasetGuidance(done({ humanConclusion: "不通过" }))).toEqual({ relation: "漏判", consistent: false, pool: "Badcase", regression: "优先加入", calibration: "优先加入", assistantNeedsRepair: true, evaluatorNeedsOptimization: true });
+  });
+  it("误判建议Goodcase、回归按需、校准优先，仅评测器需优化", () => {
+    expect(datasetGuidance(done({ machineConclusion: "不通过", humanConclusion: "通过" }))).toEqual({ relation: "误判", consistent: false, pool: "Goodcase", regression: "按需加入", calibration: "优先加入", assistantNeedsRepair: false, evaluatorNeedsOptimization: true });
+  });
+  it("归集建议不自动入库，未完成标注不产生建议", () => {
+    expect(datasetGuidance(base)).toBeUndefined();
+    const record = done({ humanConclusion: "不通过", annotationMode: "独立模式" });
+    datasetGuidance(record);
+    expect(record.datasetSelections).toBeUndefined();
+    for (const view of ["Goodcase", "Badcase", "回归", "校准"] as const) expect(inDataset(record, view)).toBe(false);
+  });
   it("人工数据集选择经导出再导入后保留，未选择仍为空", async () => {
     const record = done({ humanConclusion: "通过", annotationMode: "独立模式", humanScores: { intent: 4, accuracy: 4, clarity: 4, followup: 4, foxRelevance: 4 }, datasetSelections: ["Goodcase", "回归", "校准"] });
     const workbook = createReviewWorkbook([record, { ...record, id: "empty", datasetSelections: [] }]);

@@ -34,6 +34,23 @@ export function recordRelation(record: EvalRecord): MachineRelation | undefined 
   return machineRelation(record.machineConclusion, record.humanConclusion);
 }
 
+/** Guidance never selects a dataset: only an explicit saved selection creates membership. */
+export function datasetGuidance(record: EvalRecord) {
+  const relation = recordRelation(record);
+  if (!relation) return undefined;
+  const assistantNeedsRepair = record.humanConclusion === "不通过";
+  const evaluatorNeedsOptimization = relation === "漏判" || relation === "误判";
+  return {
+    relation,
+    consistent: !evaluatorNeedsOptimization,
+    pool: assistantNeedsRepair ? ("Badcase" as const) : ("Goodcase" as const),
+    regression: assistantNeedsRepair ? ("优先加入" as const) : ("按需加入" as const),
+    calibration: evaluatorNeedsOptimization ? ("优先加入" as const) : ("抽样加入" as const),
+    assistantNeedsRepair,
+    evaluatorNeedsOptimization,
+  };
+}
+
 /** 提交前已看过机评的会话只能按快速模式标注。 */
 export function pendingMode(record: EvalRecord, queueMode: AnnotationMode): AnnotationMode {
   return record.machineRevealed ? "快速模式" : queueMode;
