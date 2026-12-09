@@ -28,7 +28,7 @@ export function UploadReviewButton({
     setImporting(true);
     try {
       const parsed = await parseReviewFile(file, records.length + 1);
-      importRecords(parsed);
+      await importRecords(parsed);
       toast.success(`已导入 ${parsed.length} 条评测记录`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "表格解析失败，请检查文件格式";

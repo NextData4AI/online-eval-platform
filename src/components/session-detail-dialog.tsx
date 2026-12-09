@@ -16,6 +16,8 @@ import { toast } from "sonner";
 import { ModeBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
 import { datasetPlacement } from "@/lib/eval-dataset";
 import { DatasetSelector } from "@/components/dataset-selector";
+import { QueueAssignmentDialog } from "./queue-assignment-dialog";
+import { useEvalTeam } from "./eval-team-provider";
 import { isQueued } from "@/lib/eval-sampling";
 import { ConversationTranscript } from "@/components/conversation-transcript";
 import { translateConversation } from "@/lib/eval-translation.functions";
@@ -132,7 +134,7 @@ function RegressionSection({ record }: { record: EvalRecord }) {
           <div className="space-y-1.5"><Label htmlFor={`criteria-${record.id}`} className="text-xs">通过标准</Label><Textarea id={`criteria-${record.id}`} rows={3} className="text-xs" value={criteria} onChange={(event) => setCriteria(event.target.value)} placeholder="满足哪些条件才算回归通过" /></div>
           <div className="flex items-center justify-between gap-3 md:col-span-2">
             <span className="text-xs text-muted-foreground">当前状态：{placement.regression === "已入回归集" ? "已进入回归 Dataset" : "待补充预期行为和通过标准"}</span>
-            <Button size="sm" onClick={() => { updateRecord(record.id, { expectedBehavior: expected.trim(), passCriteria: criteria.trim() }); toast.success(expected.trim() && criteria.trim() ? "已进入回归 Dataset" : "已保存，补齐两项后进入回归 Dataset"); }}>保存回归信息</Button>
+            <Button size="sm" onClick={async () => { try { await updateRecord(record.id, { expectedBehavior: expected.trim(), passCriteria: criteria.trim() }); toast.success(expected.trim() && criteria.trim() ? "已进入回归 Dataset" : "已保存，补齐两项后进入回归 Dataset"); } catch (error) { toast.error(error instanceof Error ? error.message : "保存失败"); } }}>保存回归信息</Button>
           </div>
         </div>
       )}
@@ -146,12 +148,15 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
   const [language, setLanguage] = useState<ConversationLanguage>("原文");
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
+  const { team } = useEvalTeam();
+  const [assigning, setAssigning] = useState(false);
   const [choosingDataset, setChoosingDataset] = useState(false);
 
   useEffect(() => {
     setLanguage("原文");
     setTranslationError("");
     setChoosingDataset(false);
+    setAssigning(false);
   }, [record?.id]);
 
   if (!record) return null;
@@ -196,7 +201,7 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
     try {
       const result = await translate({ data: { text } });
       if (result.error) setTranslationError(result.error);
-      else updateRecord(id, { translatedConversation: result.text });
+      else await updateRecord(id, { translatedConversation: result.text });
     } catch {
       setTranslationError("翻译暂时未完成，请稍后重试，原文内容已保留。");
     } finally {
@@ -219,13 +224,7 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
             {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">人机关系 <RelationBadge relation={placement?.relation} /></span>}
           </div>
           {reviewed && <div className="flex flex-wrap items-center gap-3 pt-1"><PlacementChips record={record} /><Button size="sm" variant="outline" onClick={() => setChoosingDataset(true)}>选择数据集</Button></div>}
-          {machineOnly && <div className="pt-2">
-            <Button size="sm" disabled={isQueued(record)} onClick={() => {
-              if (isQueued(record)) return;
-              updateRecord(record.id, { inQueue: true, queueSource: "手动添加", queueSignals: [] });
-              toast.success("已添加到标注队列");
-            }}><ListPlus className="mr-1.5 h-4 w-4" />{isQueued(record) ? "已在标注队列" : "添加到标注队列"}</Button>
-          </div>}
+          {machineOnly && team?.role === "admin" && <div className="pt-2"><Button size="sm" disabled={isQueued(record)} onClick={() => setAssigning(true)}><ListPlus className="mr-1.5 h-4 w-4" />{isQueued(record) ? "已在标注队列" : "添加到标注队列"}</Button></div>}
         </DialogHeader>
 
         <div className="min-w-0 space-y-5 p-4 sm:p-6">
@@ -279,6 +278,7 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
           </section>
         </div>
       </DialogContent>
+      {assigning && <QueueAssignmentDialog ids={[record.id]} onClose={() => setAssigning(false)} onAssigned={() => setAssigning(false)} />}
       {reviewed && choosingDataset && <DatasetSelector key={record.id} record={record} onClose={() => setChoosingDataset(false)} />}
     </Dialog>
   );

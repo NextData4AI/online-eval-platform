@@ -36,6 +36,8 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
+import { useEvalTeam } from "@/components/eval-team-provider";
+import { canReviewAssigned } from "@/lib/eval-access";
 import { isQueued } from "@/lib/eval-sampling";
 import { completeScores, validateReview, validateDraftScores, calcExecutionScore, initializeExecutionScores } from "@/lib/eval-review";
 import { downloadReviewWorkbook } from "@/lib/eval-export";
@@ -74,6 +76,8 @@ function ReviewWorkbenchPage() {
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
   const { records: allRecords, updateRecord } = useEvalStore();
+  const { team } = useEvalTeam();
+  const [saving, setSaving] = useState(false);
   const records = allRecords.filter(isQueued);
   const [statusFilter, setStatusFilter] = useState<"全部" | "待复核" | "已复核">("全部");
   const [selectedId, setSelectedId] = useState<string>(records[0]?.id ?? "");
@@ -116,12 +120,12 @@ function ReviewWorkbenchPage() {
         <div className="rounded-xl border border-dashed border-border bg-card p-8">
           <h2 className="text-base font-semibold text-foreground">暂无待标注会话</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            {allRecords.length
+            {team?.role === "user" ? "暂无分配给你的会话，请等待产品运营 admin 抽样分配。" : allRecords.length
               ? "标注队列只放抽样选中的会话。请到评测运营总览的「全量机评明细」手动勾选，或使用自动抽样加入队列。"
               : "请上传评测表（支持 .xlsx / .xls / .csv），再从全量机评明细中抽样加入标注队列。"}
           </p>
           <div className="mt-5 flex justify-center">
-            {allRecords.length ? (
+            {team?.role === "user" ? null : allRecords.length ? (
               <Button asChild><Link to="/">去全量机评明细抽样</Link></Button>
             ) : (
               <UploadReviewButton size="default" label="上传评测表 (.xlsx / .csv)" />
@@ -143,7 +147,7 @@ function ReviewWorkbenchPage() {
   const shownAnswer = chinese ? current.translatedAnswer : current.answer;
   const isReviewed = current.reviewStatus === "已复核";
   const machineVisible = isReviewed;
-  const canAnnotate = canAnnotateIndependently(current);
+  const canAnnotate = canAnnotateIndependently(current) && canReviewAssigned(team?.role ?? null, team?.userId ?? "", current.assignedTo);
   const relation = recordRelation(current);
   const pendingCount = records.filter((record) => record.reviewStatus !== "已复核").length;
 
@@ -154,14 +158,15 @@ function ReviewWorkbenchPage() {
     if (next) setSelectedId(next.id);
   }
 
-  function handleSaveDraft() {
-    if (!current || !canAnnotateIndependently(current)) return;
+  async function handleSaveDraft() {
+    if (!current || !canAnnotate || saving) return;
     const error = validateDraftScores({ scores, scoreScale, executionScores, conclusion, failReason, materialSufficient, missingType });
     if (error) {
       toast.error(error);
       return;
     }
-    updateRecord(current.id, {
+    setSaving(true);
+    try { await updateRecord(current.id, {
       reviewStatus: "待复核",
       reviewDraft: {
         scores,
@@ -173,7 +178,7 @@ function ReviewWorkbenchPage() {
         missingType,
       },
     });
-    toast.success("草稿已保存，尚未提交标注");
+    toast.success("草稿已保存，尚未提交标注"); } catch (error) { toast.error(error instanceof Error ? error.message : "草稿保存失败"); } finally { setSaving(false); }
   }
 
   async function showChineseConversation() {
@@ -191,7 +196,7 @@ function ReviewWorkbenchPage() {
     try {
       const result = await translate({ data: { text } });
       if (result.error) setTranslationError(result.error);
-      else updateRecord(id, { translatedConversation: result.text });
+      else await updateRecord(id, { translatedConversation: result.text });
     } catch {
       setTranslationError("翻译暂时未完成，请稍后重试，原文和评分已保留。");
     } finally {
@@ -199,8 +204,8 @@ function ReviewWorkbenchPage() {
     }
   }
 
-  function handleSubmitHumanReview() {
-    if (!current || !canAnnotateIndependently(current)) return;
+  async function handleSubmitHumanReview() {
+    if (!current || !canAnnotate || saving) return;
     const error = validateReview({
       scores,
       scoreScale,
@@ -228,10 +233,14 @@ function ReviewWorkbenchPage() {
       materialSufficient,
       ...(materialSufficient ? {} : { missingType }),
     };
-    updateRecord(current.id, patch);
-    setChooseDatasetId(current.id);
+    setSaving(true);
+    try {
+      await updateRecord(current.id, patch);
+      setChooseDatasetId(current.id);
+      toast.success("人工标注已提交");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "提交失败"); }
+    finally { setSaving(false); }
 
-    toast.success(`已提交 · 人机关系：${conclusion === current.machineConclusion ? (conclusion === "通过" ? "正确放行" : "正确识别") : conclusion === "通过" ? "误判" : "漏判"}`);
   }
 
   return (
@@ -446,8 +455,8 @@ function ReviewWorkbenchPage() {
                   <p className="whitespace-pre-wrap break-words text-[11px] leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评理由：</span>{current.machineFailReason || "评测表未填写"}</p>
                 </section>
               )}
-              {!canAnnotate && <p className="text-xs text-muted-foreground">{isReviewed ? "已提交的标注仅供查看。" : "此会话此前已看过机评，本期暂不支持继续标注，原有草稿已保留。"}</p>}
-              <fieldset disabled={!canAnnotate} className="min-w-0 space-y-4 disabled:opacity-70">
+              {!canAnnotate && <p className="text-xs text-muted-foreground">{team?.role === "admin" ? "产品运营 admin 负责抽样分配，人工评分由被分配的产品运营完成。" : isReviewed ? "已提交的标注仅供查看。" : "此会话此前已看过机评，本期暂不支持继续标注，原有草稿已保留。"}</p>}
+              <fieldset disabled={!canAnnotate || saving} className="min-w-0 space-y-4 disabled:opacity-70">
               <ReviewScoreFields title="回答质量" dimensions={DIMENSION_META} scores={scores} scale={scoreScale} total={liveTotal}
                 onChange={(key, value) => setScores((previous) => {
                   const next = { ...previous };

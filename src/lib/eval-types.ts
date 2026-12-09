@@ -78,6 +78,8 @@ export function hasDivergence(
 
 export interface EvalRecord {
   id: string;
+  assignedTo?: string | null;
+  revision?: number;
   seq: number;
   date: string;
   isVoice: string;

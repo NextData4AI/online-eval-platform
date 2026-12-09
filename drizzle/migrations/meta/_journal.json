@@ -1,5 +1,27 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796782263195,
+      "tag": "0000_operator_roles_personal_review_queues",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796782287118,
+      "tag": "0001_verified_operator_admin_registration",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796782415044,
+      "tag": "0002_protect_review_submission_boundary",
+      "breakpoints": true
+    }
+  ]
 }
