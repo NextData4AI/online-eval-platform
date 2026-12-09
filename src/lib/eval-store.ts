@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { EvalRecord } from "./eval-types";
 import { returnQueueToOverview } from "./eval-sampling";
+import { backfillConfirmedReviewers } from "./eval-operator";
 
 const RECORDS_KEY = "maimai_eval_records_v2";
 const ISSUES_KEY = "maimai_eval_issues_v2";
@@ -8,6 +9,7 @@ const LEGACY_RECORDS_KEY = "maimai_eval_records_v1";
 const LEGACY_ISSUES_KEY = "maimai_eval_issues_v1";
 const STORE_EVENT = "maimai_eval_store_updated";
 const QUEUE_RETURN_KEY = "maimai_eval_queue_return_20261208_1218";
+const REVIEWER_BACKFILL_KEY = "maimai_eval_reviewer_backfill_20261209_0633";
 
 function loadFromStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -42,6 +44,19 @@ export function useEvalStore() {
         window.localStorage.setItem(RECORDS_KEY, JSON.stringify(returnQueueToOverview(existing)));
       }
       window.localStorage.setItem(QUEUE_RETURN_KEY, "done");
+    }
+
+    // One-time, user-confirmed correction; never relabel future submissions.
+    if (!window.localStorage.getItem(REVIEWER_BACKFILL_KEY)) {
+      const existing = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []);
+      if (existing.length) {
+        const corrected = backfillConfirmedReviewers(existing);
+        if (corrected !== existing) {
+          window.localStorage.setItem(`${REVIEWER_BACKFILL_KEY}_backup`, JSON.stringify(existing));
+          window.localStorage.setItem(RECORDS_KEY, JSON.stringify(corrected));
+        }
+        window.localStorage.setItem(REVIEWER_BACKFILL_KEY, "done");
+      }
     }
 
     const sync = () => {
