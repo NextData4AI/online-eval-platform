@@ -36,7 +36,6 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
-import { isQueued } from "@/lib/eval-sampling";
 import { useDemoSession } from "@/components/demo-session";
 import { inOperatorQueue } from "@/lib/eval-assignment";
 import { completeScores, validateReview, validateDraftScores, calcExecutionScore, initializeExecutionScores } from "@/lib/eval-review";
@@ -77,7 +76,7 @@ function ReviewWorkbenchPage() {
   const [translationError, setTranslationError] = useState("");
   const { records: allRecords, updateRecord } = useEvalStore();
   const { role, operatorId } = useDemoSession();
-  const records = allRecords.filter((record) => role === "admin" ? isQueued(record) : inOperatorQueue(record, operatorId));
+  const records = allRecords.filter((record) => inOperatorQueue(record, role === "admin" ? "admin" : operatorId));
   const [statusFilter, setStatusFilter] = useState<"全部" | "待复核" | "已复核">("全部");
   const [selectedId, setSelectedId] = useState<string>(records[0]?.id ?? "");
   const [showThinking, setShowThinking] = useState(false);

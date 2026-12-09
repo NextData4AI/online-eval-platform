@@ -5,6 +5,20 @@ import type { EvalRecord } from "@/lib/eval-types";
 
 const base: EvalRecord = { id: "one", seq: 1, date: "2026-12-09", isVoice: "否", plantName: "电站", plantStatus: "正常", country: "中国", toolName: "", toolSuccess: "", userFeedback: "点踩", fromRecommendation: false, question: "问题", thinking: "", answer: "回答", context: "", scenario: "知识问答", machineScores: { intent: 3, accuracy: 3, clarity: 3, followup: 3, foxRelevance: 3 }, machineTotal: 50, machineConclusion: "不通过", machineFailReason: "错误", reviewStatus: "待复核" };
 describe("Demo 运营派单", () => {
+  it("管理员手动勾选可以派给自己的队列", () => {
+    const patch = assignmentPatches([base], [{ id: "one", source: "手动添加", signals: [] }], "admin").get("one");
+    expect(patch?.assignedOperatorId).toBe("admin");
+    expect(inOperatorQueue({ ...base, ...patch }, "admin")).toBe(true);
+    expect(inOperatorQueue({ ...base, ...patch }, "operator-1")).toBe(false);
+  });
+  it("管理员自动抽样可以派给自己的队列", () => {
+    const picks = autoSample([base], { down: 1, up: 0, low: 0, high: 0 });
+    expect(assignmentPatches([base], picks, "admin").get("one")).toEqual({ inQueue: true, assignedOperatorId: "admin", queueSource: "点踩", queueSignals: ["点踩"] });
+  });
+  it("管理员个人队列不包含其他运营任务", () => {
+    const records = [{ ...base, id: "admin", inQueue: true, assignedOperatorId: "admin" }, { ...base, id: "operator", inQueue: true, assignedOperatorId: "operator-1" }];
+    expect(records.filter((record) => inOperatorQueue(record, "admin")).map((record) => record.id)).toEqual(["admin"]);
+  });
   it("手动勾选派入指定运营的队列，其他运营不可见", () => {
     const patches = assignmentPatches([base], [{ id: "one", source: "手动添加", signals: [] }], "operator-2");
     const record = { ...base, ...patches.get("one") };
