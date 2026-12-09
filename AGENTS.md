@@ -45,3 +45,4 @@ use the editor.
 - Derive overview labels from feedback signals and current machine scores in eval-sampling, filtering retired signals; keep sampling provenance separate from score labels and map legacy priority sources for display; reuse the session detail dialog's machine-only mode so overview inspection never exposes human editing controls.
 
 - Keep direct shared-queue patches in browser-safe eval-queue for manual, automatic and detail entry points; preserve legacy ownership fields without using them to restrict queue or dataset reads, and never fabricate reviewer identities.
+- Keep the admin frame and evaluation-center navigation in AppShell while preserving the three existing route URLs; this changes presentation without breaking saved links or evaluation flows. Unconnected host modules stay disabled instead of opening fabricated pages.

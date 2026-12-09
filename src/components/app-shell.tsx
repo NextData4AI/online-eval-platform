@@ -1,25 +1,8 @@
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import {
-  LayoutDashboard,
-  ClipboardCheck,
-  Database,
-  Sparkles,
-} from "lucide-react";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarTrigger,
-  useSidebar,
-} from "@/components/ui/sidebar";
+import { Activity, BookOpen, ChevronDown, ChevronRight, ClipboardCheck, Database, FileText, FlaskConical, Globe, LayoutDashboard, Settings, SlidersHorizontal, Wrench, Bell } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sidebar, SidebarContent, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 
 const NAV_ITEMS = [
   { title: "评测运营总览", url: "/" as const, icon: LayoutDashboard },
@@ -28,74 +11,68 @@ const NAV_ITEMS = [
 ];
 
 function AppSidebar() {
-  const { state } = useSidebar();
+  const { state, setOpen, setOpenMobile, isMobile } = useSidebar();
   const collapsed = state === "collapsed";
-  const currentPath = useRouterState({
-    select: (router) => router.location.pathname,
-  });
+  const [observabilityOpen, setObservabilityOpen] = useState(true);
+  const closeMobile = () => { if (isMobile) setOpenMobile(false); };
+  return <Sidebar collapsible="icon" className="admin-sidebar border-r border-sidebar-border">
+    <SidebarContent className="gap-0 pt-3">
+      <SidebarGroup>
+        <SidebarMenu>
+          <SidebarMenuItem><SidebarMenuButton disabled tooltip="知识管理" className="h-10 disabled:opacity-70"><BookOpen /><span>知识管理</span>{!collapsed && <ChevronDown className="ml-auto" />}</SidebarMenuButton></SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton className="h-10 font-medium text-primary" tooltip="观测与运维" aria-expanded={observabilityOpen} onClick={() => { if (collapsed) setOpen(true); setObservabilityOpen(collapsed || !observabilityOpen); }}>
+              <Activity /><span>观测与运维</span>{!collapsed && (observabilityOpen ? <ChevronDown className="ml-auto" /> : <ChevronRight className="ml-auto" />)}
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        {(observabilityOpen || collapsed) && <SidebarMenu className="mt-1">
+          {!collapsed && <>
+            <SidebarMenuItem><SidebarMenuButton disabled className="h-9 pl-10 disabled:opacity-60"><FileText /><span>问答观测中心</span></SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton disabled className="h-9 pl-10 disabled:opacity-60"><ClipboardCheck /><span>回答质量日报</span></SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton disabled className="h-9 pl-10 disabled:opacity-60"><BookOpen /><span>文档检索</span></SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton disabled className="h-9 pl-10 disabled:opacity-60"><Bell /><span>告警管理</span></SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton disabled className="h-9 pl-10 disabled:opacity-60"><SlidersHorizontal /><span>调试链路配置</span></SidebarMenuButton></SidebarMenuItem>
+          </>}
+          <SidebarMenuItem><SidebarMenuButton asChild isActive tooltip="评测运营中心" className="h-10 border-l-2 border-primary pl-10 group-data-[collapsible=icon]:pl-2">
+            <Link to="/" onClick={closeMobile}><FlaskConical /><span>评测运营中心</span></Link>
+          </SidebarMenuButton></SidebarMenuItem>
+        </SidebarMenu>}
+        <SidebarMenu className="mt-3 border-t border-sidebar-border pt-2">
+          {[{ label: "模型与问答", icon: FlaskConical }, { label: "工具与 Agent", icon: Wrench }, { label: "系统配置", icon: Settings }].map((item) => <SidebarMenuItem key={item.label}><SidebarMenuButton disabled tooltip={item.label} className="h-10 disabled:opacity-70"><item.icon /><span>{item.label}</span>{!collapsed && <ChevronDown className="ml-auto" />}</SidebarMenuButton></SidebarMenuItem>)}
+        </SidebarMenu>
+      </SidebarGroup>
+    </SidebarContent>
+  </Sidebar>;
+}
 
-  return (
-    <Sidebar collapsible="icon" className="border-r border-sidebar-border">
-      <SidebarHeader className="h-14 flex-row items-center gap-2.5 border-b border-sidebar-border px-3">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <Sparkles className="h-4 w-4" />
-        </div>
-        {!collapsed && (
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-foreground">Maimai 评测运营</div>
-            <div className="truncate text-[11px] text-muted-foreground">自动评测 · 人工标注 · 数据集</div>
-          </div>
-        )}
-      </SidebarHeader>
-
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>运营闭环</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {NAV_ITEMS.map((item) => {
-                const active = currentPath === item.url;
-                return (
-                  <SidebarMenuItem key={item.url}>
-                    <SidebarMenuButton asChild isActive={active} tooltip={item.title}>
-                      <Link to={item.url} className="flex items-center gap-2.5">
-                        <item.icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span className="truncate">{item.title}</span>}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-
-    </Sidebar>
-  );
+function AdminWorkspace({ children }: { children: ReactNode }) {
+  const currentPath = useRouterState({ select: (router) => router.location.pathname });
+  const { setOpenMobile } = useSidebar();
+  const currentTitle = NAV_ITEMS.find((item) => item.url === currentPath)?.title ?? "评测运营总览";
+  return <>
+    <header className="fixed inset-x-0 top-0 z-40 flex h-12 items-center justify-between border-b border-border bg-card px-3 md:px-4">
+      <div className="flex min-w-0 items-center gap-2"><SidebarTrigger aria-label="展开或收起导航" /><span className="truncate text-sm font-semibold">Maimai - AI助手后台</span></div>
+      <div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex"><Globe className="size-3.5" /><span>简体中文</span></div>
+    </header>
+    <div className="flex min-h-svh w-full pt-12">
+      <AppSidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <section className="border-b border-border bg-card px-4 pt-4 md:px-6">
+          <nav aria-label="当前位置" className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><span>观测与运维</span><ChevronRight className="size-3" /><span>评测运营中心</span><ChevronRight className="size-3" /><span className="text-foreground">{currentTitle}</span></nav>
+          <h1 className="mb-3 flex items-center gap-2 text-xl font-semibold"><FlaskConical className="size-5 text-primary" />评测运营中心</h1>
+          <nav aria-label="评测运营页面" className="flex gap-4 overflow-x-auto md:gap-7">
+            {NAV_ITEMS.map((item) => <Button key={item.url} asChild variant="ghost" className={`h-11 shrink-0 rounded-none border-b-2 px-0 text-sm hover:bg-transparent ${currentPath === item.url ? "border-primary text-primary hover:text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+              <Link to={item.url} aria-current={currentPath === item.url ? "page" : undefined} onClick={() => setOpenMobile(false)}><item.icon className="size-4" />{item.title}</Link>
+            </Button>)}
+          </nav>
+        </section>
+        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
+      </div>
+    </div>
+  </>;
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const currentPath = useRouterState({
-    select: (router) => router.location.pathname,
-  });
-  const currentTitle =
-    NAV_ITEMS.find((i) => i.url === currentPath)?.title ?? "Maimai 评测运营平台";
-
-  return (
-    <SidebarProvider>
-      <div className="flex min-h-screen w-full bg-background">
-        <AppSidebar />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-card/90 px-4 backdrop-blur-sm">
-            <div className="flex items-center gap-3">
-              <SidebarTrigger />
-              <h1 className="text-sm font-semibold text-foreground">{currentTitle}</h1>
-            </div>
-          </header>
-          <main className="flex-1 p-4 md:p-6">{children}</main>
-        </div>
-      </div>
-    </SidebarProvider>
-  );
+  return <SidebarProvider className="admin-shell bg-background"><AdminWorkspace>{children}</AdminWorkspace></SidebarProvider>;
 }
