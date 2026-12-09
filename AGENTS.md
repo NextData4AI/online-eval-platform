@@ -44,3 +44,5 @@ use the editor.
 - Derive overview labels from feedback signals and current machine scores in eval-sampling, filtering retired signals; keep sampling provenance separate from score labels and map legacy priority sources for display; reuse the session detail dialog's machine-only mode so overview inspection never exposes human editing controls.
 
 - Keep demo role selection in the app shell as presentation-only state, never use it to grant real backend privileges; production permissions remain server-validated through user_roles.
+
+- Keep demo assignment patches and personal-queue membership in eval-assignment, share the recipient dialog across manual, automatic and detail entry points, and use demo-session only for presentation identity so assignments persist without becoming real authorization.

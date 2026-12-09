@@ -17,6 +17,8 @@ import { ModeBadge, PlacementChips, RelationBadge } from "@/components/annotatio
 import { datasetPlacement } from "@/lib/eval-dataset";
 import { DatasetSelector } from "@/components/dataset-selector";
 import { isQueued } from "@/lib/eval-sampling";
+import { AssignQueueDialog } from "@/components/assign-queue-dialog";
+import { useDemoSession } from "@/components/demo-session";
 import { ConversationTranscript } from "@/components/conversation-transcript";
 import { translateConversation } from "@/lib/eval-translation.functions";
 import { useEvalStore } from "@/lib/eval-store";
@@ -141,6 +143,8 @@ function RegressionSection({ record }: { record: EvalRecord }) {
 }
 
 export function SessionDetailDialog({ record, onOpenChange, machineOnly = false }: SessionDetailDialogProps) {
+  const { role } = useDemoSession();
+  const [assigning, setAssigning] = useState(false);
   const translate = useServerFn(translateConversation);
   const { updateRecord } = useEvalStore();
   const [language, setLanguage] = useState<ConversationLanguage>("原文");
@@ -152,6 +156,7 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
     setLanguage("原文");
     setTranslationError("");
     setChoosingDataset(false);
+    setAssigning(false);
   }, [record?.id]);
 
   if (!record) return null;
@@ -219,11 +224,10 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
             {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">人机关系 <RelationBadge relation={placement?.relation} /></span>}
           </div>
           {reviewed && <div className="flex flex-wrap items-center gap-3 pt-1"><PlacementChips record={record} /><Button size="sm" variant="outline" onClick={() => setChoosingDataset(true)}>选择数据集</Button></div>}
-          {machineOnly && <div className="pt-2">
+          {machineOnly && role === "admin" && <div className="pt-2">
             <Button size="sm" disabled={isQueued(record)} onClick={() => {
               if (isQueued(record)) return;
-              updateRecord(record.id, { inQueue: true, queueSource: "手动添加", queueSignals: [] });
-              toast.success("已添加到标注队列");
+              setAssigning(true);
             }}><ListPlus className="mr-1.5 h-4 w-4" />{isQueued(record) ? "已在标注队列" : "添加到标注队列"}</Button>
           </div>}
         </DialogHeader>
@@ -280,6 +284,7 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
         </div>
       </DialogContent>
       {reviewed && choosingDataset && <DatasetSelector key={record.id} record={record} onClose={() => setChoosingDataset(false)} />}
+      {assigning && <AssignQueueDialog picks={[{ id: record.id, source: "手动添加", signals: [] }]} onClose={() => setAssigning(false)} />}
     </Dialog>
   );
 }

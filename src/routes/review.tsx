@@ -37,6 +37,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
 import { isQueued } from "@/lib/eval-sampling";
+import { useDemoSession } from "@/components/demo-session";
+import { inOperatorQueue } from "@/lib/eval-assignment";
 import { completeScores, validateReview, validateDraftScores, calcExecutionScore, initializeExecutionScores } from "@/lib/eval-review";
 import { downloadReviewWorkbook } from "@/lib/eval-export";
 import {
@@ -74,7 +76,8 @@ function ReviewWorkbenchPage() {
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
   const { records: allRecords, updateRecord } = useEvalStore();
-  const records = allRecords.filter(isQueued);
+  const { role, operatorId } = useDemoSession();
+  const records = allRecords.filter((record) => role === "admin" ? isQueued(record) : inOperatorQueue(record, operatorId));
   const [statusFilter, setStatusFilter] = useState<"全部" | "待复核" | "已复核">("全部");
   const [selectedId, setSelectedId] = useState<string>(records[0]?.id ?? "");
   const [showThinking, setShowThinking] = useState(false);
@@ -116,17 +119,17 @@ function ReviewWorkbenchPage() {
         <div className="rounded-xl border border-dashed border-border bg-card p-8">
           <h2 className="text-base font-semibold text-foreground">暂无待标注会话</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            {allRecords.length
+            {role === "user" ? "暂未收到派发会话，请等待运营 admin 分配。" : allRecords.length
               ? "标注队列只放抽样选中的会话。请到评测运营总览的「全量机评明细」手动勾选，或使用自动抽样加入队列。"
               : "请上传评测表（支持 .xlsx / .xls / .csv），再从全量机评明细中抽样加入标注队列。"}
           </p>
-          <div className="mt-5 flex justify-center">
+          {role === "admin" && <div className="mt-5 flex justify-center">
             {allRecords.length ? (
               <Button asChild><Link to="/">去全量机评明细抽样</Link></Button>
             ) : (
               <UploadReviewButton size="default" label="上传评测表 (.xlsx / .csv)" />
             )}
-          </div>
+          </div>}
         </div>
       </div>
     );

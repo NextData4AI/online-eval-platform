@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { Shuffle } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -42,7 +41,6 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
   function confirm() {
     window.localStorage.setItem(QUOTA_KEY, JSON.stringify(quota));
     onConfirm(picks);
-    toast.success(`已抽样 ${picks.length} 条加入标注队列`);
     setOpen(false);
   }
 
@@ -74,7 +72,7 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
         <p className="text-xs text-muted-foreground">每日名额合计 <span className="font-mono font-semibold text-foreground">{target}</span> 条，本次实际可抽 <span className="font-mono font-semibold text-foreground">{picks.length}</span> 条{picks.length < target ? "（符合抽样条件的会话不足）" : ""}。</p>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>取消</Button>
-          <Button onClick={confirm} disabled={!picks.length}>加入标注队列</Button>
+          <Button onClick={confirm} disabled={!picks.length}>下一步：选择运营</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

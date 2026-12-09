@@ -118,6 +118,7 @@ export interface EvalRecord {
   machineRevealed?: boolean;
   // 抽样入队：只有被抽中的会话才进入标注队列
   inQueue?: boolean;
+  assignedOperatorId?: string;
   queueSource?: QueueSource;
   queueSignals?: string[];
   // 回归测试候选集
