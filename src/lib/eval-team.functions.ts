@@ -7,6 +7,22 @@ import { datasetSelectionPatch } from './eval-dataset';
 import { calcWeightedScore, type EvalRecord, type ReviewDraft } from './eval-types';
 import type { Json } from '@/integrations/supabase/types';
 
+const scoreFields = z.object({ intent: z.number().finite(), accuracy: z.number().finite(), clarity: z.number().finite(), followup: z.number().finite(), foxRelevance: z.number().finite() });
+const executionValue = z.union([z.number().finite(), z.enum(['不适用', '待核验'])]);
+const executionFields = z.object({ planning: executionValue, retrieval: executionValue, tools: executionValue, verification: executionValue, efficiency: executionValue });
+const draftFields = z.object({ scores: scoreFields.partial(), scoreScale: z.union([z.literal(4), z.literal(5)]).optional(), executionScores: executionFields.partial().optional(), conclusion: z.enum(['通过', '不通过', '']), failReason: z.string().max(20000), materialSufficient: z.boolean(), missingType: z.enum(['缺硬件资料/APP用户手册', '缺FAQ或SOP', '缺工具/进阶能力']) });
+const patchFields = z.object({
+  reviewStatus: z.enum(['待复核', '已复核']).optional(), reviewDraft: draftFields.optional(),
+  humanScores: scoreFields.optional(), humanScoreScale: z.union([z.literal(4), z.literal(5)]).optional(),
+  humanTotal: z.number().finite().optional(), humanConclusion: z.enum(['通过', '不通过']).optional(),
+  humanFailReason: z.string().max(20000).optional(), humanExecutionScores: executionFields.partial().optional(),
+  humanExecutionTotal: z.number().finite().optional(), annotationMode: z.enum(['独立模式']).optional(),
+  materialSufficient: z.boolean().optional(), missingType: draftFields.shape.missingType.optional(),
+  datasetSelections: z.array(z.enum(['Goodcase', 'Badcase', '回归', '校准'])).max(4).optional(),
+  regressionCandidate: z.boolean().optional(), expectedBehavior: z.string().max(20000).optional(), passCriteria: z.string().max(20000).optional(),
+  translatedConversation: z.string().max(200000).optional(), translatedQuestion: z.string().max(200000).optional(), translatedAnswer: z.string().max(200000).optional(), translatedContext: z.string().max(200000).optional(),
+}).strict();
+
 export const getEvalTeam = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   const { data: roles, error } = await context.supabase.from('user_roles').select('role').eq('user_id', context.userId);
   if (error) throw new Error('角色读取失败');
@@ -16,7 +32,8 @@ export const getEvalTeam = createServerFn({ method: 'POST' }).middleware([requir
   const operators = (profiles ?? []).filter(row => allRoles?.some(r => r.user_id === row.id && r.role === 'user') && !allRoles?.some(r => r.user_id === row.id && r.role === 'admin'));
   const { data: rows, error: recordsError } = await context.supabase.rpc('eval_member_records');
   if (recordsError) throw new Error('会话读取失败');
-  return { userId: context.userId, role, profile: profiles?.find(row => row.id === context.userId) ?? null, operators, recordsJson: JSON.stringify(rows ?? []) };
+  const orderedRecords = ((rows ?? []) as unknown as EvalRecord[]).sort((a, b) => b.date.localeCompare(a.date) || a.seq - b.seq || a.id.localeCompare(b.id));
+  return { userId: context.userId, role, profile: profiles?.find(row => row.id === context.userId) ?? null, operators, recordsJson: JSON.stringify(orderedRecords) };
 });
 
 export const importEvalRecords = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
@@ -50,7 +67,10 @@ export const assignEvalQueue = createServerFn({ method: 'POST' }).middleware([re
   });
 
 export const saveEvalRecord = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
- .inputValidator(z.object({ id: z.string().min(1), revision: z.number().int().min(0), patch: z.record(z.string(), z.unknown()) }))
+ .inputValidator((input: { id: string; revision: number; patch: Record<string, unknown> }) => {
+   const parsed = z.object({ id: z.string().min(1), revision: z.number().int().min(0), patch: patchFields }).parse(input);
+   return { ...parsed, patch: JSON.parse(JSON.stringify(parsed.patch)) as Record<string, Json> };
+ })
  .handler(async ({ data, context }) => {
    const { data: rows, error } = await context.supabase.rpc('eval_member_records');
    if (error) throw new Error('会话读取失败');

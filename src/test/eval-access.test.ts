@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canSample, canReviewAssigned, ROLE_LABELS } from '@/lib/eval-access';
+import { canSample, canReviewAssigned } from '@/lib/eval-access';
 describe('产品运营权限', () => {
  it('产品运营 admin 可以抽样分配', () => { expect(canSample('admin')).toBe(true); });
  it('产品运营不能抽样分配', () => { expect(canSample('user')).toBe(false); expect(canSample(null)).toBe(false); });
