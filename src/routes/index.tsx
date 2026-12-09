@@ -14,8 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useEvalStore } from "@/lib/eval-store";
 import { filterMachineOverview, mean, overviewStats } from "@/lib/eval-overview";
 import { calibrationStats } from "@/lib/eval-dataset";
-import { AssignQueueDialog } from "@/components/assign-queue-dialog";
-import type { AssignmentPick } from "@/lib/eval-assignment";
+import { queuePatches, type QueuePick } from "@/lib/eval-queue";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
@@ -59,8 +59,7 @@ function DimensionChart({ title, data, machine = false }: { title: string; data:
 }
 
 function OverviewPage() {
-  const { records } = useEvalStore();
-  const [assignment, setAssignment] = useState<AssignmentPick[] | null>(null);
+  const { records, patchRecords } = useEvalStore();
   const [queueFilter, setQueueFilter] = useState("全部");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -97,7 +96,14 @@ function OverviewPage() {
     setSelected(next);
   }
   function addSelected() {
-    setAssignment(toAdd.map((record) => ({ id: record.id, source: "手动添加", signals: [] })));
+    addToQueue(toAdd.map((record) => ({ id: record.id, source: "手动添加", signals: [] })));
+  }
+  function addToQueue(picks: QueuePick[]) {
+    const patches = queuePatches(records, picks);
+    if (!patches.size) return;
+    patchRecords(patches);
+    setSelected(new Set());
+    toast.success(`已添加 ${patches.size} 条到人工标注队列`);
   }
   const kpis = [
     { label: "机评数量", value: stats.machineCount, unit: "条", detail: "全量机评会话", tone: "text-foreground" },
@@ -143,7 +149,7 @@ function OverviewPage() {
         <p className="text-xs text-muted-foreground">{chosen.length ? <>已勾选 <span className="font-mono font-semibold text-foreground">{chosen.length}</span> 条</> : "勾选会话后可手动加入标注队列，或用自动抽样按规则批量选取。"}<span className="ml-2">队列中 {queued.length} 条 · 未入队 {records.length - queued.length} 条</span></p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={!toAdd.length} onClick={addSelected}><ListPlus className="mr-1.5 h-3.5 w-3.5" />添加到标注队列{toAdd.length ? `（${toAdd.length}）` : ""}</Button>
-          <AutoSampleDialog records={records} onConfirm={setAssignment} />
+          <AutoSampleDialog records={records} onConfirm={addToQueue} />
         </div>
       </div>
       <Table className="min-w-[1360px] table-fixed text-xs">
@@ -169,6 +175,5 @@ function OverviewPage() {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">机器评分为百分制 · 每页 50 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
     </section>
     <SessionDetailDialog machineOnly record={records.find((record) => record.id === detailId) ?? null} onOpenChange={(open) => { if (!open) setDetailId(null); }} />
-    {assignment && <AssignQueueDialog picks={assignment} onClose={() => setAssignment(null)} onAssigned={() => setSelected(new Set())} />}
   </div>;
 }

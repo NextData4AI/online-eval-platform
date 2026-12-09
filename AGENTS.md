@@ -43,8 +43,4 @@ use the editor.
 - Explicit queue membership overrides legacy inference from reviews or drafts; one-time local queue returns retain all record data and a backup, with a completion marker so future sampling survives reloads.
 - Derive overview labels from feedback signals and current machine scores in eval-sampling, filtering retired signals; keep sampling provenance separate from score labels and map legacy priority sources for display; reuse the session detail dialog's machine-only mode so overview inspection never exposes human editing controls.
 
-- Keep demo role selection in the app shell as presentation-only state, never use it to grant real backend privileges; production permissions remain server-validated through user_roles.
-
-- Keep demo assignment patches and personal-queue membership in eval-assignment, share the recipient dialog across manual, automatic and detail entry points, and use demo-session only for presentation identity so assignments persist without becoming real authorization.
-
-- Scope every dataset read (counts, filters, detail lookup and export) through operatorDatasetRecords and persist the actual reviewer at submission; completed legacy assignments may fall back to assignee, but unowned history is admin-only.
+- Keep direct shared-queue patches in browser-safe eval-queue for manual, automatic and detail entry points; preserve legacy ownership fields without using them to restrict queue or dataset reads, and never fabricate reviewer identities.

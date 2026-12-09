@@ -12,8 +12,6 @@ import { filterOverview } from "@/lib/eval-overview";
 import { calibrationStats, datasetPlacement, inDataset, type DatasetView } from "@/lib/eval-dataset";
 import { RelationBadge } from "@/components/annotation-badges";
 import { useEvalStore } from "@/lib/eval-store";
-import { useDemoSession } from "@/components/demo-session";
-import { operatorDatasetRecords, QUEUE_RECIPIENTS } from "@/lib/eval-assignment";
 
 export const Route = createFileRoute("/cases")({
   head: () => ({
@@ -42,9 +40,7 @@ const VIEWS: Array<{ key: DatasetView; label: string; hint: string }> = [
 ];
 
 function EvaluationDatasetPage() {
-  const { records: allRecords } = useEvalStore();
-  const { role, operatorId } = useDemoSession();
-  const records = operatorDatasetRecords(allRecords, role, operatorId);
+  const { records } = useEvalStore();
   const [query, setQuery] = useState("");
   const [scenario, setScenario] = useState("全部");
   const [view, setView] = useState<DatasetView>("全部");
@@ -117,7 +113,7 @@ function EvaluationDatasetPage() {
                 const isReviewed = record.reviewStatus === "已复核";
                 const placement = datasetPlacement(record);
                 const reviewerId = record.reviewedByOperatorId ?? (isReviewed ? record.assignedOperatorId : undefined);
-                const reviewerName = QUEUE_RECIPIENTS.find((recipient) => recipient.id === reviewerId)?.name ?? "—";
+                const reviewerName = reviewerId ? "历史标注" : "—";
                 return <TableRow key={record.id} className="cursor-pointer focus-within:bg-muted/50" onClick={() => setSelectedId(record.id)}>
                   <TableCell className="whitespace-nowrap font-mono text-muted-foreground">{record.date}</TableCell>
                   <TableCell>{record.scenario}</TableCell>
