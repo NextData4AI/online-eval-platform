@@ -103,6 +103,7 @@ export interface EvalRecord {
   machineTotal: number;
   machineConclusion: EvalConclusion;
   machineFailReason: string;
+  machineEvaluationMissing?: boolean;
   // 人工独立评测
   reviewStatus: "待复核" | "已复核";
   humanScores?: FiveDimScores;

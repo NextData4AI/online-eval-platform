@@ -430,7 +430,7 @@ function ReviewWorkbenchPage() {
                   <Button size="sm" variant="outline" onClick={() => setChooseDatasetId(current.id)}>选择数据集</Button>
                 </section>
               )}
-              {machineVisible && (
+              {machineVisible && !current.machineEvaluationMissing && (
                 <section className="space-y-2.5 rounded-lg border border-border bg-card p-3" aria-label="机器评测结果">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs">

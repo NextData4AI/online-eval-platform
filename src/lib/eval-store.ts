@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { EvalRecord } from "./eval-types";
 import { returnQueueToOverview } from "./eval-sampling";
 import { backfillConfirmedReviewers } from "./eval-operator";
+import { mergeCompletedImport } from "./eval-completed-import";
+import completedHumanReviews from "@/data/completed-human-reviews.json";
 
 const RECORDS_KEY = "maimai_eval_records_v2";
 const ISSUES_KEY = "maimai_eval_issues_v2";
@@ -10,6 +12,7 @@ const LEGACY_ISSUES_KEY = "maimai_eval_issues_v1";
 const STORE_EVENT = "maimai_eval_store_updated";
 const QUEUE_RETURN_KEY = "maimai_eval_queue_return_20261208_1218";
 const REVIEWER_BACKFILL_KEY = "maimai_eval_reviewer_backfill_20261209_0633";
+const COMPLETED_IMPORT_KEY = "maimai_eval_completed_import_20261209_0808_v2";
 
 function loadFromStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -57,6 +60,15 @@ export function useEvalStore() {
         }
         window.localStorage.setItem(REVIEWER_BACKFILL_KEY, "done");
       }
+    }
+
+    // The uploaded historical batch is applied once, after legacy corrections.
+    if (!window.localStorage.getItem(COMPLETED_IMPORT_KEY)) {
+      const existing = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []);
+      window.localStorage.setItem(`${COMPLETED_IMPORT_KEY}_backup`, JSON.stringify(existing));
+      const next = mergeCompletedImport(existing, completedHumanReviews as EvalRecord[]);
+      window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+      window.localStorage.setItem(COMPLETED_IMPORT_KEY, "done");
     }
 
     const sync = () => {

@@ -49,3 +49,4 @@ use the editor.
 - Share the presentation operator through eval-operator and snapshot its display name only on completed review submission; saved reviewer names must not change with the header, and this identity never grants permissions.
 - Apply user-confirmed historical reviewer corrections once in eval-store with a backup and a bounded completed-record count; this prevents future imports or submissions from being relabeled.
 - Keep calibration progress separate from dataset membership and human–machine agreement; display only a recorded calibration status so selection never implies completed calibration.
+- Apply uploaded historical human batches once with a stable identity and storage backup; merge only into matching unreviewed records and preserve existing completed reviews and machine data. Flag missing machine results and exclude them from machine statistics, comparisons and sampling instead of treating them as zero scores.
