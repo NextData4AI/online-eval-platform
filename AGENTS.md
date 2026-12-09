@@ -48,3 +48,4 @@ use the editor.
 - Keep the admin frame and evaluation-center navigation in AppShell while preserving the three existing route URLs; this changes presentation without breaking saved links or evaluation flows. Unconnected host modules stay disabled instead of opening fabricated pages.
 - Share the presentation operator through eval-operator and snapshot its display name only on completed review submission; saved reviewer names must not change with the header, and this identity never grants permissions.
 - Apply user-confirmed historical reviewer corrections once in eval-store with a backup and a bounded completed-record count; this prevents future imports or submissions from being relabeled.
+- Keep calibration progress separate from dataset membership and human–machine agreement; display only a recorded calibration status so selection never implies completed calibration.

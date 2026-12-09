@@ -2,6 +2,10 @@ import type { AnnotationMode, EvalConclusion, EvalRecord, MachineRelation } from
 
 export type DatasetView = "全部" | "Goodcase" | "Badcase" | "回归" | "校准";
 export type DatasetSelection = Exclude<DatasetView, "全部">;
+export const CALIBRATION_STATUSES = ["待校准", "校准中", "已校准"] as const;
+export function isCalibrationStatus(value: string): value is NonNullable<EvalRecord["calibrationStatus"]> {
+  return CALIBRATION_STATUSES.some((status) => status === value);
+}
 export const DATASET_OPTIONS: Array<{ key: DatasetSelection; label: string }> = [
   { key: "Goodcase", label: "Goodcase 库" },
   { key: "Badcase", label: "Badcase 库" },

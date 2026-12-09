@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calibrationStats, canAnnotateIndependently, datasetGuidance, datasetSelectionPatch, datasetPlacement, inDataset, machineRelation, pendingMode } from "@/lib/eval-dataset";
+import { CALIBRATION_STATUSES, isCalibrationStatus, calibrationStats, canAnnotateIndependently, datasetGuidance, datasetSelectionPatch, datasetPlacement, inDataset, machineRelation, pendingMode } from "@/lib/eval-dataset";
 import type { EvalRecord } from "@/lib/eval-types";
 import * as XLSX from "xlsx";
 import { createReviewWorkbook } from "@/lib/eval-export";
@@ -23,6 +23,12 @@ describe("人机评测关系", () => {
 });
 
 describe("数据集流转", () => {
+  it("校准状态仅接受待校准、校准中、已校准", () => {
+    expect(CALIBRATION_STATUSES).toEqual(["待校准", "校准中", "已校准"]);
+    for (const status of ["待校准", "校准中", "已校准"]) expect(isCalibrationStatus(status)).toBe(true);
+    expect(isCalibrationStatus("已标注")).toBe(false);
+    expect(isCalibrationStatus("")).toBe(false);
+  });
   it("正确放行建议Goodcase、回归按需、校准抽样，两个系统均无需优化", () => {
     expect(datasetGuidance(done({ humanConclusion: "通过" }))).toEqual({ relation: "正确放行", consistent: true, pool: "Goodcase", regression: "按需加入", calibration: "抽样加入", assistantNeedsRepair: false, evaluatorNeedsOptimization: false });
   });

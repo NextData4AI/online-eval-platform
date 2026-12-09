@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { SessionDetailDialog } from "@/components/session-detail-dialog";
 import { downloadReviewWorkbook } from "@/lib/eval-export";
 import { filterOverview } from "@/lib/eval-overview";
-import { calibrationStats, datasetPlacement, inDataset, type DatasetView } from "@/lib/eval-dataset";
+import { CALIBRATION_STATUSES, isCalibrationStatus, datasetPlacement, inDataset, type DatasetView } from "@/lib/eval-dataset";
 import { RelationBadge } from "@/components/annotation-badges";
 import { useEvalStore } from "@/lib/eval-store";
 import { reviewerName } from "@/lib/eval-operator";
@@ -41,7 +41,7 @@ const VIEWS: Array<{ key: DatasetView; label: string; hint: string }> = [
 ];
 
 function EvaluationDatasetPage() {
-  const { records } = useEvalStore();
+  const { records, updateRecord } = useEvalStore();
   const [query, setQuery] = useState("");
   const [scenario, setScenario] = useState("全部");
   const [view, setView] = useState<DatasetView>("全部");
@@ -49,7 +49,6 @@ function EvaluationDatasetPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const scenarios = Array.from(new Set(records.map((record) => record.scenario)));
   const visible = filterOverview(records, query, scenario, "全部").filter((record) => inDataset(record, view) && (relation === "全部" || datasetPlacement(record)?.relation === relation));
-  const calibration = calibrationStats(records.filter((record) => inDataset(record, "校准")));
   const regressionReady = records.filter((record) => datasetPlacement(record)?.regression === "已入回归集").length;
   const selectedRecord = records.find((record) => record.id === selectedId) ?? null;
 
@@ -79,23 +78,6 @@ function EvaluationDatasetPage() {
         })}
       </div>
 
-      {view === "校准" && (
-        <section className="rounded-lg border border-border bg-card p-4" aria-label="评测器准确性">
-          <h3 className="text-sm font-semibold">评测器准确性<span className="ml-2 text-xs font-normal text-muted-foreground">校准样本共 {calibration.total} 条</span></h3>
-          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-            {[
-              { label: "准确率", value: calibration.accuracy === undefined ? "—" : `${calibration.accuracy}%` },
-              { label: "问题识别精确率", value: calibration.precision === undefined ? "—" : `${calibration.precision}%` },
-              { label: "问题识别召回率", value: calibration.recall === undefined ? "—" : `${calibration.recall}%` },
-              { label: "正确放行", value: calibration.counts.正确放行 },
-              { label: "正确识别", value: calibration.counts.正确识别 },
-              { label: "漏判", value: calibration.counts.漏判 },
-              { label: "误判", value: calibration.counts.误判 },
-            ].map((item) => <div key={item.label} className="rounded-md bg-muted/60 p-3"><p className="text-[11px] text-muted-foreground">{item.label}</p><p className="mt-1 font-mono text-lg font-semibold">{item.value}</p></div>)}
-          </div>
-        </section>
-      )}
-
       <section className="min-w-0" aria-label="评测数据集明细">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold">数据明细</h3>
@@ -108,7 +90,7 @@ function EvaluationDatasetPage() {
 
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <Table className="min-w-[1100px] table-fixed text-xs">
-            <TableHeader><TableRow><TableHead className="w-28">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead>问题</TableHead><TableHead className="w-24 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-24 text-center">人工评分</TableHead><TableHead className="w-24">标注结论</TableHead><TableHead className="w-24">人机关系</TableHead><TableHead className="w-28">标注人</TableHead>{view === "回归" && <TableHead className="w-28">回归状态</TableHead>}</TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead className="w-28">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead>问题</TableHead><TableHead className="w-24 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-24 text-center">人工评分</TableHead><TableHead className="w-24">标注结论</TableHead><TableHead className="w-24">人机关系</TableHead><TableHead className="w-28">标注人</TableHead>{view === "回归" && <TableHead className="w-28">回归状态</TableHead>}{view === "校准" && <TableHead className="w-28">校准状态</TableHead>}</TableRow></TableHeader>
             <TableBody>
               {visible.map((record) => {
                 const isReviewed = record.reviewStatus === "已复核";
@@ -125,9 +107,15 @@ function EvaluationDatasetPage() {
                   <TableCell><RelationBadge relation={placement?.relation} /></TableCell>
                   <TableCell className="whitespace-nowrap">{reviewer}</TableCell>
                   {view === "回归" && <TableCell><Badge variant={placement?.regression === "已入回归集" ? "default" : "secondary"}>{placement?.regression === "已入回归集" ? "已入回归集" : "待补充"}</Badge></TableCell>}
+                   {view === "校准" && <TableCell onClick={(event) => event.stopPropagation()}>
+                     <Select value={record.calibrationStatus ?? ""} onValueChange={(value) => { if (isCalibrationStatus(value)) updateRecord(record.id, { calibrationStatus: value }); }}>
+                       <SelectTrigger className="h-8 w-full text-xs" aria-label={`校准状态 ${record.id}`}><SelectValue placeholder="—" /></SelectTrigger>
+                       <SelectContent>{CALIBRATION_STATUSES.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}</SelectContent>
+                     </Select>
+                   </TableCell>}
                 </TableRow>;
               })}
-              {!visible.length && <TableRow><TableCell colSpan={view === "回归" ? 10 : 9} className="h-40 text-center text-muted-foreground">{!records.length ? "暂无评测数据，请先上传评测表" : view === "全部" ? "没有匹配的数据" : "暂无已选择的会话"}</TableCell></TableRow>}
+              {!visible.length && <TableRow><TableCell colSpan={view === "回归" || view === "校准" ? 10 : 9} className="h-40 text-center text-muted-foreground">{!records.length ? "暂无评测数据，请先上传评测表" : view === "全部" ? "没有匹配的数据" : "暂无已选择的会话"}</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>
