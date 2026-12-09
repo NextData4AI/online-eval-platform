@@ -20,7 +20,7 @@ export function DatasetSelector({ record, onClose }: { record: EvalRecord; onClo
           <Label htmlFor={`dataset-${option.key}`} className="text-sm">{option.label}</Label>
         </div>)}
       </div>
-      <DialogFooter><Button variant="outline" onClick={onClose}>暂不选择</Button><Button onClick={async () => { try { await updateRecord(record.id, datasetSelectionPatch(record, choices)); toast.success("数据集选择已保存"); onClose(); } catch (error) { toast.error(error instanceof Error ? error.message : "保存失败"); } }}>保存选择</Button></DialogFooter>
+      <DialogFooter><Button variant="outline" onClick={onClose}>暂不选择</Button><Button onClick={() => { updateRecord(record.id, datasetSelectionPatch(record, choices)); toast.success("数据集选择已保存"); onClose(); }}>保存选择</Button></DialogFooter>
     </DialogContent>
   </Dialog>;
 }

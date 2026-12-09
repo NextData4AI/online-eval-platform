@@ -14,113 +14,16 @@ export type Database = {
   }
   public: {
     Tables: {
-      eval_admin_allowlist: {
-        Row: {
-          email: string
-        }
-        ComputedFields: never
-        Insert: {
-          email: string
-        }
-        Update: {
-          email?: string
-        }
-        Relationships: []
-      }
-      eval_records: {
-        Row: {
-          assigned_at: string | null
-          assigned_by: string | null
-          assigned_to: string | null
-          id: string
-          payload: NonNullable<Json>
-          revision: number
-        }
-        ComputedFields: never
-        Insert: {
-          assigned_at?: string | null
-          assigned_by?: string | null
-          assigned_to?: string | null
-          id: string
-          payload: NonNullable<Json>
-          revision?: number
-        }
-        Update: {
-          assigned_at?: string | null
-          assigned_by?: string | null
-          assigned_to?: string | null
-          id?: string
-          payload?: NonNullable<Json>
-          revision?: number
-        }
-        Relationships: []
-      }
-      profiles: {
-        Row: {
-          display_name: string
-          email: string
-          id: string
-        }
-        ComputedFields: never
-        Insert: {
-          display_name: string
-          email: string
-          id: string
-        }
-        Update: {
-          display_name?: string
-          email?: string
-          id?: string
-        }
-        Relationships: []
-      }
-      user_roles: {
-        Row: {
-          id: string
-          role: Database["public"]["Enums"]["app_role"]
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          role: Database["public"]["Enums"]["app_role"]
-          user_id: string
-        }
-        Update: {
-          id?: string
-          role?: Database["public"]["Enums"]["app_role"]
-          user_id?: string
-        }
-        Relationships: []
-      }
+      [_ in never]: never
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      assign_eval_records: {
-        Args: { _ids: string[]; _operator: string; _sources: Json }
-        Returns: number
-      }
-      eval_member_records: { Args: Record<PropertyKey, never>; Returns: Json[] }
-      has_role: {
-        Args: {
-          _role: Database["public"]["Enums"]["app_role"]
-          _user_id: string
-        }
-        Returns: boolean
-      }
-      patch_eval_record: {
-        Args: { _id: string; _patch: Json; _revision: number }
-        Returns: undefined
-      }
-      patch_eval_record_as_member: {
-        Args: { _actor: string; _id: string; _patch: Json; _revision: number }
-        Returns: undefined
-      }
+      [_ in never]: never
     }
     Enums: {
-      app_role: "admin" | "user"
+      [_ in never]: never
     }
     CompositeTypes: {
       [_ in never]: never
@@ -247,8 +150,6 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {
-      app_role: ["admin", "user"],
-    },
+    Enums: {},
   },
 } as const

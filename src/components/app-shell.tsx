@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from "react";
-import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   ClipboardCheck,
@@ -22,12 +22,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-import { useEvalTeam } from "./eval-team-provider";
-import { OperatorLogin } from "./operator-login";
-import { ROLE_LABELS } from "@/lib/eval-access";
-import { supabase } from "@/integrations/supabase/client";
-import { Button } from "./ui/button";
-
 const NAV_ITEMS = [
   { title: "评测运营总览", url: "/" as const, icon: LayoutDashboard },
   { title: "人工标注队列", url: "/review" as const, icon: ClipboardCheck },
@@ -35,7 +29,6 @@ const NAV_ITEMS = [
 ];
 
 function AppSidebar() {
-  const { team } = useEvalTeam();
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const currentPath = useRouterState({
@@ -61,7 +54,7 @@ function AppSidebar() {
           <SidebarGroupLabel>运营闭环</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV_ITEMS.filter(item => team?.role === "admin" || item.url !== "/").map((item) => {
+              {NAV_ITEMS.map((item) => {
                 const active = currentPath === item.url;
                 return (
                   <SidebarMenuItem key={item.url}>
@@ -84,10 +77,10 @@ function AppSidebar() {
           <div className="rounded-md bg-muted/60 p-2.5 text-xs">
             <div className="flex items-center justify-between gap-2 font-medium text-foreground">
               <span>当前角色</span>
-              <span className="font-mono text-primary">{team?.role ? ROLE_LABELS[team.role] : "未授权"}</span>
+              <span className="font-mono text-primary">运营 admin</span>
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              {team?.role === "admin" ? "抽样分配会话并管理评测数据集" : "完成分配给我的会话标注"}
+              可查看自动评测结果、完成会话标注并管理评测数据集
             </p>
           </div>
         </SidebarFooter>
@@ -97,19 +90,12 @@ function AppSidebar() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { team, session, loading } = useEvalTeam();
-  const navigate = useNavigate();
   const currentPath = useRouterState({
     select: (router) => router.location.pathname,
   });
   const currentTitle =
     NAV_ITEMS.find((i) => i.url === currentPath)?.title ?? "Maimai 评测运营平台";
 
-  useEffect(() => { if (team?.role === "user" && currentPath === "/") void navigate({ to: "/review", replace: true }); }, [team?.role, currentPath, navigate]);
-  if (loading) return <div className="flex min-h-screen items-center justify-center text-muted-foreground" role="status">正在读取账号…</div>;
-  if (!session) return <OperatorLogin />;
-  if (!team?.role) return <div className="p-6"><p>账号暂未获得产品运营权限</p><Button onClick={() => void supabase.auth.signOut()}>退出登录</Button></div>;
-  if (team.role === "user" && currentPath === "/") return null;
   return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full bg-background">
@@ -120,7 +106,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <SidebarTrigger />
               <h1 className="text-sm font-semibold text-foreground">{currentTitle}</h1>
             </div>
-            <div className="flex min-w-0 items-center gap-2"><span className="max-w-48 truncate text-xs text-muted-foreground">{team.profile?.display_name}</span><Button variant="ghost" size="sm" onClick={() => void supabase.auth.signOut()}>退出登录</Button></div>
           </header>
           <main className="flex-1 p-4 md:p-6">{children}</main>
         </div>

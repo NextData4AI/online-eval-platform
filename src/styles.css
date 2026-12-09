@@ -81,9 +81,6 @@
 }
 
 :root {
-  --google-background: #FFFFFF;
-  --google-foreground: #1F1F1F;
-  --google-border: #747775;
   --radius: 0.5rem;
   --background: oklch(0.978 0.004 250);
   --foreground: oklch(0.17 0.02 255);
@@ -126,9 +123,6 @@
 }
 
 .dark {
-  --google-background: #131314;
-  --google-foreground: #E3E3E3;
-  --google-border: #8E918F;
   color-scheme: dark;
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
@@ -181,5 +175,3 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
-
-.google-sign-in { background: var(--google-background); color: var(--google-foreground); border-color: var(--google-border); }

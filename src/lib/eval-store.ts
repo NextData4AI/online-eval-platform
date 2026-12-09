@@ -1,30 +1,109 @@
-import { useServerFn } from '@tanstack/react-start';
-import { useEvalTeam } from '@/components/eval-team-provider';
-import { importEvalRecords, saveEvalRecord, assignEvalQueue } from './eval-team.functions';
-import type { EvalRecord } from './eval-types';
-import type { SampleQuota } from './eval-sampling';
+import { useCallback, useEffect, useState } from "react";
+import type { EvalRecord } from "./eval-types";
+import { returnQueueToOverview } from "./eval-sampling";
+
+const RECORDS_KEY = "maimai_eval_records_v2";
+const ISSUES_KEY = "maimai_eval_issues_v2";
+const LEGACY_RECORDS_KEY = "maimai_eval_records_v1";
+const LEGACY_ISSUES_KEY = "maimai_eval_issues_v1";
+const STORE_EVENT = "maimai_eval_store_updated";
+const QUEUE_RETURN_KEY = "maimai_eval_queue_return_20261208_1218";
+
+function loadFromStorage<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function notifyStoreUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(STORE_EVENT));
+  }
+}
 
 export function useEvalStore() {
-  const { team, loading, refresh } = useEvalTeam();
-  const importFn = useServerFn(importEvalRecords);
-  const saveFn = useServerFn(saveEvalRecord);
-  const assignFn = useServerFn(assignEvalQueue);
-  const records = team?.records ?? [];
-  async function importRecords(newRecords: EvalRecord[]) {
-    await importFn({ data: { records: newRecords as unknown as Record<string, unknown>[] } });
-    await refresh();
-  }
-  async function updateRecord(id: string, patch: Partial<EvalRecord>) {
-    const record = records.find(row => row.id === id);
-    if (!record) throw new Error('会话不存在');
-    await saveFn({ data: { id, revision: record.revision ?? 0, patch: patch as Record<string, unknown> } });
-    return await refresh();
-  }
-  async function assignRecords(operator: string, ids: string[]) {
-    const result = await assignFn({ data: { operator, ids } }); await refresh(); return result;
-  }
-  async function sampleRecords(operator: string, quota: SampleQuota) {
-    const result = await assignFn({ data: { operator, quota } }); await refresh(); return result;
-  }
-  return { records, hydrated: !loading, importRecords, updateRecord, assignRecords, sampleRecords };
+  const [records, setRecords] = useState<EvalRecord[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    window.localStorage.removeItem(LEGACY_RECORDS_KEY);
+    window.localStorage.removeItem(LEGACY_ISSUES_KEY);
+
+    // 本次运营要求：现有队列一次性退回总览；新抽样入队不受后续刷新影响。
+    if (!window.localStorage.getItem(QUEUE_RETURN_KEY)) {
+      const existing = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []);
+      if (existing.length) {
+        window.localStorage.setItem(`${QUEUE_RETURN_KEY}_backup`, JSON.stringify(existing));
+        window.localStorage.setItem(RECORDS_KEY, JSON.stringify(returnQueueToOverview(existing)));
+      }
+      window.localStorage.setItem(QUEUE_RETURN_KEY, "done");
+    }
+
+    const sync = () => {
+      setRecords(loadFromStorage<EvalRecord[]>(RECORDS_KEY, []));
+      setHydrated(true);
+    };
+    sync();
+    window.addEventListener(STORE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(STORE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const importRecords = useCallback((newRecords: EvalRecord[]) => {
+    const next = [...newRecords, ...loadFromStorage<EvalRecord[]>(RECORDS_KEY, [])];
+    window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+    notifyStoreUpdated();
+  }, []);
+
+  const updateRecord = useCallback((id: string, patch: Partial<EvalRecord>) => {
+    const next = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []).map((record) => {
+      if (record.id !== id) return record;
+      const updated = { ...record, ...patch };
+      if (patch.reviewStatus === "已复核") delete updated.reviewDraft;
+      if (patch.materialSufficient === true) delete updated.missingType;
+      if (patch.reviewDraft) {
+        delete updated.hasDivergence;
+        delete updated.divergenceResolved;
+        delete updated.finalConclusion;
+        delete updated.finalScore;
+      }
+      return updated;
+    });
+    window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+    notifyStoreUpdated();
+  }, []);
+
+  /** 一次写入多条会话的修改，用于批量入队与移出队列。 */
+  const patchRecords = useCallback((patches: Map<string, Partial<EvalRecord>>) => {
+    const next = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []).map((record) => {
+      const patch = patches.get(record.id);
+      return patch ? { ...record, ...patch } : record;
+    });
+    window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+    notifyStoreUpdated();
+  }, []);
+
+  const clearAllData = useCallback(() => {
+    window.localStorage.removeItem(RECORDS_KEY);
+    window.localStorage.removeItem(ISSUES_KEY);
+    setRecords([]);
+    notifyStoreUpdated();
+  }, []);
+
+  return {
+    records,
+    hydrated,
+    importRecords,
+    updateRecord,
+    patchRecords,
+    clearAllData,
+  };
 }

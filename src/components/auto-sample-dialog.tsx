@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Shuffle } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ const STEPS: Array<{ key: keyof SampleQuota; source: "点踩" | "点赞" | "低�
   { key: "high", source: "高分", title: "4. 高分题", hint: "每类场景仅选机评分数高于80分的会话，按分数从高到低抽取。" },
 ];
 
-export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]; onConfirm: (picks: ReturnType<typeof autoSample>, quota: SampleQuota) => void }) {
+export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]; onConfirm: (picks: ReturnType<typeof autoSample>) => void }) {
   const [open, setOpen] = useState(false);
   const [quota, setQuota] = useState<SampleQuota>(DEFAULT_QUOTA);
 
@@ -40,7 +41,8 @@ export function AutoSampleDialog({ records, onConfirm }: { records: EvalRecord[]
 
   function confirm() {
     window.localStorage.setItem(QUOTA_KEY, JSON.stringify(quota));
-    onConfirm(picks, quota);
+    onConfirm(picks);
+    toast.success(`已抽样 ${picks.length} 条加入标注队列`);
     setOpen(false);
   }
 

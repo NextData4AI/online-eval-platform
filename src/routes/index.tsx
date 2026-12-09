@@ -1,10 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ListPlus, Search } from "lucide-react";
 import { toast } from "sonner";
-import { QueueAssignmentDialog } from "@/components/queue-assignment-dialog";
-import { useEvalTeam } from "@/components/eval-team-provider";
-import type { SampleQuota } from "@/lib/eval-sampling";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AutoSampleDialog } from "@/components/auto-sample-dialog";
 import { annotationStatus, canSelectForQueue, isQueued, samplingLabels } from "@/lib/eval-sampling";
@@ -61,11 +58,7 @@ function DimensionChart({ title, data, machine = false }: { title: string; data:
 }
 
 function OverviewPage() {
-  const { records, importRecords } = useEvalStore();
-  const { team } = useEvalTeam();
-  const [assignment, setAssignment] = useState<{ ids: string[]; quota?: SampleQuota } | null>(null);
-  const [localAvailable, setLocalAvailable] = useState(false);
-  useEffect(() => { try { setLocalAvailable((JSON.parse(window.localStorage.getItem("maimai_eval_records_v2") ?? "[]") as unknown[]).length > 0); } catch { setLocalAvailable(false); } }, []);
+  const { records, patchRecords } = useEvalStore();
   const [queueFilter, setQueueFilter] = useState("全部");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -101,10 +94,10 @@ function OverviewPage() {
     for (const record of pageSelectable) { if (on) next.add(record.id); else next.delete(record.id); }
     setSelected(next);
   }
-  function addSelected() { if (team?.role === "admin") setAssignment({ ids: toAdd.map(record => record.id) }); }
-  async function migrateLocal() {
-    try { const local = JSON.parse(window.localStorage.getItem("maimai_eval_records_v2") ?? "[]"); await importRecords(local); setLocalAvailable(false); toast.success("原有本地会话已保存到云端，本地备份保留"); }
-    catch { toast.error("原有数据保存失败，请重试"); }
+  function addSelected() {
+    patchRecords(new Map(toAdd.map((record) => [record.id, { inQueue: true, queueSource: "手动添加" as const, queueSignals: [] }])));
+    toast.success(`已添加 ${toAdd.length} 条到标注队列`);
+    setSelected(new Set());
   }
   const kpis = [
     { label: "机评数量", value: stats.machineCount, unit: "条", detail: "全量机评会话", tone: "text-foreground" },
@@ -138,7 +131,7 @@ function OverviewPage() {
     </section>
     <section className="min-w-0" aria-label="全量机评明细">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">全量机评明细</h3>{localAvailable && <Button size="sm" variant="outline" onClick={() => void migrateLocal()}>接入原有本地会话</Button>}
+        <h3 className="text-sm font-semibold">全量机评明细</h3>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <div className="relative min-w-0 flex-1 sm:w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="搜索问题" placeholder="搜索问题" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} className="pl-8" /></div>
           <Select value={scenario} onValueChange={(value) => { setScenario(value); setPage(1); }}><SelectTrigger className="w-36" aria-label="场景筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部场景</SelectItem>{stats.scenarios.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
@@ -150,7 +143,7 @@ function OverviewPage() {
         <p className="text-xs text-muted-foreground">{chosen.length ? <>已勾选 <span className="font-mono font-semibold text-foreground">{chosen.length}</span> 条</> : "勾选会话后可手动加入标注队列，或用自动抽样按规则批量选取。"}<span className="ml-2">队列中 {queued.length} 条 · 未入队 {records.length - queued.length} 条</span></p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={!toAdd.length} onClick={addSelected}><ListPlus className="mr-1.5 h-3.5 w-3.5" />添加到标注队列{toAdd.length ? `（${toAdd.length}）` : ""}</Button>
-          <AutoSampleDialog records={records} onConfirm={(picks, quota) => setAssignment({ ids: picks.map(pick => pick.id), quota })} />
+          <AutoSampleDialog records={records} onConfirm={(picks) => { patchRecords(new Map(picks.map((pick) => [pick.id, { inQueue: true, queueSource: pick.source, queueSignals: pick.signals }]))); setSelected(new Set()); }} />
         </div>
       </div>
       <Table className="min-w-[1360px] table-fixed text-xs">
@@ -175,7 +168,6 @@ function OverviewPage() {
       </Table>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">机器评分为百分制 · 每页 50 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
     </section>
-    {assignment && <QueueAssignmentDialog {...assignment} onClose={() => setAssignment(null)} onAssigned={() => setSelected(new Set())} />}
     <SessionDetailDialog machineOnly record={records.find((record) => record.id === detailId) ?? null} onOpenChange={(open) => { if (!open) setDetailId(null); }} />
   </div>;
 }

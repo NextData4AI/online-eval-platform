@@ -1,4 +1,0 @@
-do $$ declare definition text; begin definition:=pg_get_functiondef('public.patch_eval_record(text,jsonb,integer)'::regprocedure); definition:=replace(definition,'patch_eval_record(_id text, _patch jsonb, _revision integer)','patch_eval_record_as_member(_id text, _patch jsonb, _revision integer, _actor uuid)'); definition:=replace(definition,'auth.uid()','_actor'); execute definition; end $$;
-revoke all on function public.patch_eval_record(text,jsonb,integer) from public,anon,authenticated;
-revoke all on function public.patch_eval_record_as_member(text,jsonb,integer,uuid) from public,anon,authenticated;
-grant execute on function public.patch_eval_record_as_member(text,jsonb,integer,uuid) to service_role;

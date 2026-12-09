@@ -12,7 +12,6 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { EvalTeamProvider } from "@/components/eval-team-provider";
 import { AppShell } from "@/components/app-shell";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -137,9 +136,9 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <EvalTeamProvider><AppShell>
+      <AppShell>
         <Outlet />
-      </AppShell></EvalTeamProvider>
+      </AppShell>
       <Toaster position="top-right" richColors />
     </QueryClientProvider>
   );
