@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Activity, BookOpen, ChevronDown, ChevronRight, ClipboardCheck, Database, FileText, FlaskConical, Globe, LayoutDashboard, Settings, SlidersHorizontal, Wrench, Bell } from "lucide-react";
+import { Activity, BookOpen, ChevronDown, ChevronRight, ClipboardCheck, Database, FileText, FlaskConical, Globe, LayoutDashboard, Settings, SlidersHorizontal, Wrench, Bell, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 
@@ -53,7 +53,10 @@ function AdminWorkspace({ children }: { children: ReactNode }) {
   return <>
     <header className="fixed inset-x-0 top-0 z-40 flex h-12 items-center justify-between border-b border-border bg-card px-3 md:px-4">
       <div className="flex min-w-0 items-center gap-2"><SidebarTrigger aria-label="展开或收起导航" /><span className="truncate text-sm font-semibold">Maimai - AI助手后台</span></div>
-      <div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex"><Globe className="size-3.5" /><span>简体中文</span></div>
+      <div className="flex shrink-0 items-center gap-4 text-xs">
+        <div className="hidden items-center gap-1.5 text-muted-foreground sm:flex"><Globe className="size-3.5" /><span>简体中文</span></div>
+        <div className="flex items-center gap-1.5 text-foreground" aria-label="当前用户展示：xiaorui"><UserRound className="size-3.5" /><span>xiaorui</span></div>
+      </div>
     </header>
     <div className="flex min-h-svh w-full pt-12">
       <AppSidebar />
