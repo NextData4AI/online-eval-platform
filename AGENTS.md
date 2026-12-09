@@ -42,3 +42,5 @@ use the editor.
 - Keep queue membership, priority signals, independent feedback quotas with legacy quota migration, and the tiered auto-sampling order in the browser-safe eval-sampling module; the review queue reads only queued records and never shows the sampling source, so independent annotation cannot infer machine scores.
 - Explicit queue membership overrides legacy inference from reviews or drafts; one-time local queue returns retain all record data and a backup, with a completion marker so future sampling survives reloads.
 - Derive overview labels from feedback signals and current machine scores in eval-sampling, filtering retired signals; keep sampling provenance separate from score labels and map legacy priority sources for display; reuse the session detail dialog's machine-only mode so overview inspection never exposes human editing controls.
+
+- Keep app screens under the authenticated layout and validate roles through authenticated server functions backed by user_roles; persist admin view switches separately so operators cannot elevate permissions and overview access is checked before rendering.

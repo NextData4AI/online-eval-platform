@@ -55,6 +55,22 @@ export type Database = {
         }
         Relationships: []
       }
+      operator_views: {
+        Row: {
+          selected_role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          selected_role?: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          selected_role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           display_name: string

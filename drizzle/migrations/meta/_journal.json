@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796783224149,
+      "tag": "0000_operator_role_view",
+      "breakpoints": true
+    }
+  ]
 }
