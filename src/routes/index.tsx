@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { ListPlus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,8 +16,7 @@ import { useEvalStore } from "@/lib/eval-store";
 import { filterMachineOverview, mean, overviewStats } from "@/lib/eval-overview";
 import { calibrationStats } from "@/lib/eval-dataset";
 
-export const Route = createFileRoute("/_authenticated/")({
-  beforeLoad: ({ context }) => { if (!context.access.canViewOverview) throw redirect({ to: "/review", replace: true }); },
+export const Route = createFileRoute("/")({
   head: () => ({ meta: [
     { title: "评测运营总览 | Maimai 评测运营平台" },
     { name: "description", content: "查看人工与自动评测通过率、场景评分、回答质量五维均分、人机对照及全量机评明细。" },

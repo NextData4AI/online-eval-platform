@@ -49,7 +49,7 @@ import {
   type MissingContentType,
 } from "@/lib/eval-types";
 
-export const Route = createFileRoute("/_authenticated/review")({
+export const Route = createFileRoute("/review")({
   head: () => ({
     meta: [
       { title: "标注队列 | Maimai 评测运营平台" },

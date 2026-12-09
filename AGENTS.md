@@ -43,4 +43,4 @@ use the editor.
 - Explicit queue membership overrides legacy inference from reviews or drafts; one-time local queue returns retain all record data and a backup, with a completion marker so future sampling survives reloads.
 - Derive overview labels from feedback signals and current machine scores in eval-sampling, filtering retired signals; keep sampling provenance separate from score labels and map legacy priority sources for display; reuse the session detail dialog's machine-only mode so overview inspection never exposes human editing controls.
 
-- Keep app screens under the authenticated layout and validate roles through authenticated server functions backed by user_roles; persist admin view switches separately so operators cannot elevate permissions and overview access is checked before rendering.
+- Keep demo role selection in the app shell as presentation-only state, never use it to grant real backend privileges; production permissions remain server-validated through user_roles.

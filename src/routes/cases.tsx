@@ -13,7 +13,7 @@ import { calibrationStats, datasetPlacement, inDataset, type DatasetView } from 
 import { RelationBadge } from "@/components/annotation-badges";
 import { useEvalStore } from "@/lib/eval-store";
 
-export const Route = createFileRoute("/_authenticated/cases")({
+export const Route = createFileRoute("/cases")({
   head: () => ({
     meta: [
       { title: "评测数据集 | Maimai 评测运营平台" },
