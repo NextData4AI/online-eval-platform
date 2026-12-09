@@ -463,8 +463,8 @@ function ReviewWorkbenchPage() {
                   return next;
                 })} />
 
-              {/* Conclusion & Material Check */}
-              <div className="grid grid-cols-2 gap-3 pt-1">
+              {/* Conclusion */}
+              <div className="pt-1">
                 <div className="space-y-1.5">
                   <Label className="text-xs">人工评分结论</Label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -491,28 +491,6 @@ function ReviewWorkbenchPage() {
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs">资料/能力是否足够？</Label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      { label: "足够", val: true },
-                      { label: "不足", val: false },
-                    ].map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() => setMaterialSufficient(opt.val)}
-                        className={`rounded-md border py-1.5 text-xs font-medium transition-colors ${
-                          materialSufficient === opt.val
-                            ? "border-primary bg-accent text-accent-foreground"
-                            : "border-border bg-card text-foreground hover:bg-muted"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </div>
 
               {!materialSufficient && (
