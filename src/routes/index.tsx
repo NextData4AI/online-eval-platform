@@ -70,8 +70,8 @@ function OverviewPage() {
   const stats = overviewStats(records);
   const reviewed = stats.reviewed;
   const humanPassed = reviewed.filter((record) => record.humanConclusion === "通过").length;
-  const machinePassed = stats.machineRecords.filter((record) => record.machineConclusion === "通过").length;
-  const consistent = reviewed.filter((record) => !record.machineEvaluationMissing && record.humanConclusion === record.machineConclusion).length;
+  const machinePassed = records.filter((record) => record.machineConclusion === "通过").length;
+  const consistent = reviewed.filter((record) => record.humanConclusion === record.machineConclusion).length;
   const calibration = calibrationStats(records);
   const dates = records.map((record) => record.date).filter(Boolean).sort();
   const visible = filterMachineOverview(records, query, scenario, conclusion).filter((record) => queueFilter === "全部" || annotationStatus(record) === queueFilter);
@@ -109,9 +109,9 @@ function OverviewPage() {
     { label: "机评数量", value: stats.machineCount, unit: "条", detail: "全量机评会话", tone: "text-foreground" },
     { label: "人工通过率", value: reviewed.length ? Math.round(humanPassed / reviewed.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${humanPassed} / 不通过 ${reviewed.length - humanPassed}`, tone: "text-info" },
     { label: "人工均分", value: mean(reviewed.map((record) => record.humanTotal)), unit: "分", detail: "满分 100 · 已标注", tone: "text-foreground" },
-    { label: "机评通过率", value: stats.machineCount ? Math.round(machinePassed / stats.machineCount * 1000) / 10 : undefined, unit: "%", detail: `通过 ${machinePassed} / 共 ${stats.machineCount} 条`, tone: "text-foreground" },
-    { label: "机评均分", value: mean(stats.machineRecords.map((record) => record.machineTotal)), unit: "分", detail: "满分 100 · 全部会话", tone: "text-foreground" },
-    { label: "评测器准确率", value: calibration.accuracy, unit: "%", detail: `独立模式 ${calibration.total} 条 · 全部一致率 ${stats.comparisonTotal ? Math.round(consistent / stats.comparisonTotal * 1000) / 10 : "—"}%`, tone: "text-success" },
+    { label: "机评通过率", value: records.length ? Math.round(machinePassed / records.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${machinePassed} / 共 ${records.length} 条`, tone: "text-foreground" },
+    { label: "机评均分", value: mean(records.map((record) => record.machineTotal)), unit: "分", detail: "满分 100 · 全部会话", tone: "text-foreground" },
+    { label: "评测器准确率", value: calibration.accuracy, unit: "%", detail: `独立模式 ${calibration.total} 条 · 全部一致率 ${reviewed.length ? Math.round(consistent / reviewed.length * 1000) / 10 : "—"}%`, tone: "text-success" },
   ];
 
   return <div className="mx-auto max-w-[1440px] space-y-6">

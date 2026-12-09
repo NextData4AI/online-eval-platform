@@ -34,7 +34,7 @@ export function machineRelation(machine: EvalConclusion, human: EvalConclusion):
 }
 
 export function recordRelation(record: EvalRecord): MachineRelation | undefined {
-  if (record.machineEvaluationMissing || record.reviewStatus !== "已复核" || !record.humanConclusion) return undefined;
+  if (record.reviewStatus !== "已复核" || !record.humanConclusion) return undefined;
   return machineRelation(record.machineConclusion, record.humanConclusion);
 }
 

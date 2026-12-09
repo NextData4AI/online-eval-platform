@@ -7,7 +7,6 @@ export function mean(values: Array<number | undefined>): number | undefined {
 }
 
 export function overviewStats(records: EvalRecord[]) {
-  const machineRecords = records.filter((record) => !record.machineEvaluationMissing);
   const reviewed = records.filter((record) => record.reviewStatus === "已复核");
   const scenarios = Array.from(new Set(records.map((record) => record.scenario)));
   const scenarioStats = scenarios.map((name) => {
@@ -18,23 +17,22 @@ export function overviewStats(records: EvalRecord[]) {
   const answerDimensions = DIMENSION_META.map((dimension) => ({ name: dimension.label, score: mean(reviewed.map((record) => { const value = record.humanScores?.[dimension.key]; return value === undefined ? undefined : value / (record.humanScoreScale ?? 5) * 5; })) }));
   const executionDimensions = EXECUTION_META.map((dimension) => ({ name: dimension.label, score: mean(reviewed.map((record) => { const value = record.humanExecutionScores?.[dimension.key]; return typeof value === "number" ? value / (record.humanScoreScale ?? 5) * 5 : undefined; })) }));
   const machineStats = scenarios.map((name) => {
-    const items = machineRecords.filter((record) => record.scenario === name);
+    const items = records.filter((record) => record.scenario === name);
     const passed = items.filter((record) => record.machineConclusion === "通过").length;
-    return { name, count: items.length, passed, failed: items.length - passed, passRate: items.length ? Math.round(passed / items.length * 1000) / 10 : undefined, avgScore: mean(items.map((record) => record.machineTotal)) };
+    return { name, count: items.length, passed, failed: items.length - passed, passRate: Math.round(passed / items.length * 1000) / 10, avgScore: mean(items.map((record) => record.machineTotal)) };
   });
-  const machineDimensions = DIMENSION_META.map((dimension) => ({ name: dimension.label, score: mean(machineRecords.map((record) => record.machineScores[dimension.key])) }));
-  const compared = reviewed.filter((record) => !record.machineEvaluationMissing && Boolean(record.humanConclusion));
-  const comparisonTotal = compared.length;
+  const machineDimensions = DIMENSION_META.map((dimension) => ({ name: dimension.label, score: mean(records.map((record) => record.machineScores[dimension.key])) }));
+  const comparisonTotal = reviewed.filter((record) => Boolean(record.humanConclusion)).length;
   const comparisons = [
     { name: "人工通过 · 机评通过", human: "通过", machine: "通过", tone: "text-success" },
     { name: "人工不通过 · 机评通过", human: "不通过", machine: "通过", tone: "text-destructive" },
     { name: "人工通过 · 机评不通过", human: "通过", machine: "不通过", tone: "text-warning" },
     { name: "人工不通过 · 机评不通过", human: "不通过", machine: "不通过", tone: "text-foreground" },
   ].map((group) => {
-    const items = compared.filter((record) => record.humanConclusion === group.human && record.machineConclusion === group.machine);
+    const items = reviewed.filter((record) => record.humanConclusion === group.human && record.machineConclusion === group.machine);
     return { ...group, relation: machineRelation(group.machine as "通过" | "不通过", group.human as "通过" | "不通过"), count: items.length, percent: comparisonTotal ? Math.round(items.length / comparisonTotal * 1000) / 10 : undefined };
   });
-  return { comparisonTotal, machineCount: machineRecords.length, machineRecords, reviewed, scenarios, scenarioStats, answerDimensions, executionDimensions, machineStats, machineDimensions, comparisons };
+  return { comparisonTotal, machineCount: records.length, reviewed, scenarios, scenarioStats, answerDimensions, executionDimensions, machineStats, machineDimensions, comparisons };
 }
 
 export function filterOverview(records: EvalRecord[], query: string, scenario: string, status: string) {
@@ -45,7 +43,6 @@ export function filterOverview(records: EvalRecord[], query: string, scenario: s
 export function filterMachineOverview(records: EvalRecord[], query: string, scenario: string, conclusion: string) {
   const search = query.trim().toLocaleLowerCase();
   return records.filter((record) =>
-    !record.machineEvaluationMissing &&
     (scenario === "全部" || record.scenario === scenario) &&
     (conclusion === "全部" || record.machineConclusion === conclusion) &&
     (!search || [record.question, record.translatedQuestion].some((value) => value?.toLocaleLowerCase().includes(search))),

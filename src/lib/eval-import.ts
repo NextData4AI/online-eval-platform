@@ -87,7 +87,7 @@ function parseFeedback(val: unknown): UserFeedback {
   return "未评价";
 }
 
-export async function parseReviewFile(file: File, startSeq = 1, options: { historicalCompleted?: boolean } = {}): Promise<EvalRecord[]> {
+export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRecord[]> {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
   const sheetName =
@@ -133,7 +133,6 @@ export async function parseReviewFile(file: File, startSeq = 1, options: { histo
       ["回答质量AI评分", "机评总分", "机评评分", "加权总分"],
       true,
     );
-    const machineEvaluationMissing = !Object.entries(row).some(([key, value]) => /AI|机评/i.test(key) && value !== "" && value !== null && value !== undefined);
     const machineTotal =
       importedTotal !== undefined && importedTotal !== "" && Number.isFinite(Number(importedTotal))
         ? Number(importedTotal)
@@ -183,7 +182,7 @@ export async function parseReviewFile(file: File, startSeq = 1, options: { histo
       humanConcRaw === "通过" || humanConcRaw === "不通过" ? humanConcRaw : "";
     const humanFailReason = toStr(evaluationCell(row, ["不通过原因", "不通过理由"], false), "");
     const reviewed = Boolean(
-      complete && executionComplete && humanConclusion && (humanConclusion !== "不通过" || humanFailReason || options.historicalCompleted),
+      complete && executionComplete && humanConclusion && (humanConclusion !== "不通过" || humanFailReason),
     );
 
     const annotationModeRaw = toStr(findCell(row, ["人工标注模式"]), "");
@@ -217,7 +216,6 @@ export async function parseReviewFile(file: File, startSeq = 1, options: { histo
       machineScores,
       machineTotal,
       machineConclusion,
-      ...(machineEvaluationMissing ? { machineEvaluationMissing: true } : {}),
       machineFailReason: toStr(
         evaluationCell(row, ["AI不通过原因", "机评不通过原因", "不通过原因", "不通过理由"], true),
         "",

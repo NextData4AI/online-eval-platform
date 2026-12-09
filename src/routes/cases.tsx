@@ -100,8 +100,8 @@ function EvaluationDatasetPage() {
                   <TableCell className="whitespace-nowrap font-mono text-muted-foreground">{record.date}</TableCell>
                   <TableCell>{record.scenario}</TableCell>
                   <TableCell><button type="button" className="block w-full rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`查看数据集会话 ${record.date} ${record.seq} 详情`} onClick={() => setSelectedId(record.id)}><span className="line-clamp-2 break-words font-medium">{record.translatedQuestion || record.question}</span>{record.translatedQuestion && <span className="mt-1 line-clamp-1 text-[10px] text-muted-foreground">{record.question}</span>}</button></TableCell>
-                  <TableCell className="text-center font-mono">{record.machineEvaluationMissing ? "—" : record.machineTotal}</TableCell>
-                  <TableCell>{record.machineEvaluationMissing ? "—" : <Badge variant="secondary" className={record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{record.machineConclusion}</Badge>}</TableCell>
+                  <TableCell className="text-center font-mono">{record.machineTotal}</TableCell>
+                  <TableCell><Badge variant="secondary" className={record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{record.machineConclusion}</Badge></TableCell>
                   <TableCell className="text-center font-mono">{isReviewed ? formatScore(record.humanTotal) : "—"}</TableCell>
                   <TableCell><Badge variant="secondary" className={!isReviewed ? "text-muted-foreground" : record.humanConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{isReviewed ? record.humanConclusion ?? "未填写" : "—"}</Badge></TableCell>
                   <TableCell><RelationBadge relation={placement?.relation} /></TableCell>

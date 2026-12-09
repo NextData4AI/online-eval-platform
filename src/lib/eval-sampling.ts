@@ -51,7 +51,7 @@ export function prioritySignals(record: EvalRecord): string[] {
 /** 总览反馈标签保留有效反馈信号，分数标签按当前机器评分计算，与抽样来源无关。 */
 export function samplingLabels(record: EvalRecord): string[] {
   const labels = [...prioritySignals(record), ...(record.queueSignals ?? []).filter((label) => label === "点踩" || label === "点赞")];
-  if (!record.machineEvaluationMissing && Number.isFinite(record.machineTotal)) {
+  if (Number.isFinite(record.machineTotal)) {
     if (record.machineTotal >= 80) labels.push("高分");
     else if (record.machineTotal <= 70) labels.push("低分");
   }
@@ -95,7 +95,7 @@ export function restoreSampleQuota(saved: Partial<SampleQuota> & { priority?: nu
 
 /** 自动抽样：点踩 → 点赞 → 同场景低分 → 同场景高分；各规则独立名额，不补抽。 */
 export function autoSample(records: EvalRecord[], quota: SampleQuota): SamplePick[] {
-  let pool = records.filter((record) => !record.machineEvaluationMissing && !isQueued(record));
+  let pool = records.filter((record) => !isQueued(record));
   const picks: SamplePick[] = [];
   const take = (items: EvalRecord[], source: SamplePick["source"]) => {
     const ids = new Set(items.map((record) => record.id));
