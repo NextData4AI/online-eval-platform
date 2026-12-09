@@ -29,7 +29,7 @@ import {
   type FiveDimScores,
 } from "@/lib/eval-types";
 
-type ConversationLanguage = "对照" | "原文" | "中文";
+type ConversationLanguage = "原文" | "中文";
 
 interface SessionDetailDialogProps {
   record: EvalRecord | null;
@@ -93,18 +93,6 @@ function ExecutionScoreList({ scores, scale }: { scores: Partial<ExecutionScores
           </div>
         );
       })}
-    </div>
-  );
-}
-
-function TranslationStatus({ loading, error, onRetry }: { loading: boolean; error: string; onRetry: () => void }) {
-  if (loading) {
-    return <div role="status" className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />正在翻译为中文…</div>;
-  }
-  return (
-    <div className="space-y-3 rounded-lg border border-dashed border-border bg-muted/30 p-4">
-      <p className={`text-xs ${error ? "text-destructive" : "text-muted-foreground"}`} role={error ? "alert" : undefined}>{error || "此会话尚无中文译文，点击后自动翻译并保存。"}</p>
-      <Button size="sm" variant="outline" onClick={onRetry}><Languages className="mr-1.5 h-4 w-4" />{error ? "重新翻译" : "翻译为中文"}</Button>
     </div>
   );
 }
@@ -182,9 +170,12 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
     />
   ) : null;
 
-  async function showLanguage(next: ConversationLanguage) {
-    setLanguage(next);
-    if (next === "原文" || !record || hasTranslation || loading) return;
+  async function showChineseConversation() {
+    if (!record || loading) return;
+    if (hasTranslation) {
+      setLanguage("中文");
+      return;
+    }
     const id = record.id;
     const text = record.originalConversation || [
       record.context ? `同会话前文上下文：\n${record.context}` : "",
@@ -197,15 +188,16 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
     try {
       const result = await translate({ data: { text } });
       if (result.error) setTranslationError(result.error);
-      else updateRecord(id, { translatedConversation: result.text });
+      else {
+        updateRecord(id, { translatedConversation: result.text });
+        setLanguage("中文");
+      }
     } catch {
       setTranslationError("翻译暂时未完成，请稍后重试，原文内容已保留。");
     } finally {
       setTranslatingId((current) => current === id ? "" : current);
     }
   }
-
-  const translationStatus = <TranslationStatus loading={loading} error={translationError} onRetry={() => void showLanguage(language)} />;
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -258,21 +250,16 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
 
           <section aria-label="对话记录详情">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold">对话记录</h3>
-              <div className="flex rounded-lg bg-muted p-1" aria-label="会话语言">
-                {(["对照", "原文", "中文"] as const).map((item) => (
-                  <Button key={item} type="button" size="sm" variant={language === item ? "secondary" : "ghost"} className="h-7 px-3 text-xs" aria-pressed={language === item} onClick={() => void showLanguage(item)}>{item}</Button>
-                ))}
-              </div>
+              <h3 className="text-sm font-semibold">{language === "中文" ? "对话记录（已翻译）" : "原文对话记录"}</h3>
+              <Button type="button" size="sm" variant="outline" disabled={loading}
+                onClick={() => language === "中文" ? setLanguage("原文") : void showChineseConversation()}>
+                {loading ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Languages className="mr-1.5 h-4 w-4" />}
+                {loading ? "翻译中…" : language === "中文" ? "查看原文" : "一键翻译"}
+              </Button>
             </div>
             {language === "原文" && original}
-            {language === "中文" && (chinese ?? translationStatus)}
-            {language === "对照" && (
-              <div className="grid items-start gap-4 xl:grid-cols-2">
-                <div><h4 className="mb-3 text-xs font-semibold text-muted-foreground">原文</h4>{original}</div>
-                <div><h4 className="mb-3 text-xs font-semibold text-muted-foreground">中文翻译</h4>{chinese ?? translationStatus}</div>
-              </div>
-            )}
+            {language === "中文" && chinese}
+            {translationError && language === "原文" && <p role="alert" className="mt-3 text-xs text-destructive">{translationError}</p>}
             {language === "原文" && record.thinking && (
               <details className="mt-4 rounded-lg border border-dashed border-border bg-muted/30 p-3">
                 <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Maimai 思考过程与工具链路</summary>
