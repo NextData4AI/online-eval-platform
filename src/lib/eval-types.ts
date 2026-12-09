@@ -113,6 +113,7 @@ export interface EvalRecord {
   humanExecutionScores?: Partial<ExecutionScores>;
   humanExecutionTotal?: number;
   reviewDraft?: ReviewDraft;
+  reviewedByOperatorId?: string;
   // 标注模式：提交时记录；提交前看过机评的会话只能按快速模式标注
   annotationMode?: AnnotationMode;
   machineRevealed?: boolean;

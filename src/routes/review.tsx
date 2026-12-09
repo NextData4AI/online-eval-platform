@@ -220,6 +220,7 @@ function ReviewWorkbenchPage() {
     if (!filledScores || liveTotal === undefined || !conclusion) return;
     const patch = {
       annotationMode: "独立模式" as const,
+      reviewedByOperatorId: role === "admin" ? "admin" : operatorId,
       reviewStatus: "已复核" as const,
       humanScores: filledScores,
       humanScoreScale: scoreScale,

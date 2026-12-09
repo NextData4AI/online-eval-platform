@@ -12,6 +12,8 @@ import { filterOverview } from "@/lib/eval-overview";
 import { calibrationStats, datasetPlacement, inDataset, type DatasetView } from "@/lib/eval-dataset";
 import { RelationBadge } from "@/components/annotation-badges";
 import { useEvalStore } from "@/lib/eval-store";
+import { useDemoSession } from "@/components/demo-session";
+import { operatorDatasetRecords } from "@/lib/eval-assignment";
 
 export const Route = createFileRoute("/cases")({
   head: () => ({
@@ -40,7 +42,9 @@ const VIEWS: Array<{ key: DatasetView; label: string; hint: string }> = [
 ];
 
 function EvaluationDatasetPage() {
-  const { records } = useEvalStore();
+  const { records: allRecords } = useEvalStore();
+  const { role, operatorId } = useDemoSession();
+  const records = operatorDatasetRecords(allRecords, role, operatorId);
   const [query, setQuery] = useState("");
   const [scenario, setScenario] = useState("全部");
   const [status, setStatus] = useState("全部");

@@ -46,3 +46,5 @@ use the editor.
 - Keep demo role selection in the app shell as presentation-only state, never use it to grant real backend privileges; production permissions remain server-validated through user_roles.
 
 - Keep demo assignment patches and personal-queue membership in eval-assignment, share the recipient dialog across manual, automatic and detail entry points, and use demo-session only for presentation identity so assignments persist without becoming real authorization.
+
+- Scope every dataset read (counts, filters, detail lookup and export) through operatorDatasetRecords and persist the actual reviewer at submission; completed legacy assignments may fall back to assignee, but unowned history is admin-only.

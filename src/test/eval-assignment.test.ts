@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignmentPatches, inOperatorQueue } from "@/lib/eval-assignment";
+import { assignmentPatches, inOperatorQueue, operatorDatasetRecords } from "@/lib/eval-assignment";
 import { autoSample } from "@/lib/eval-sampling";
 import type { EvalRecord } from "@/lib/eval-types";
 
@@ -26,5 +26,30 @@ describe("Demo 运营派单", () => {
   });
   it("历史未分配会话不进入任何个人队列", () => {
     expect(inOperatorQueue({ ...base, inQueue: true }, "operator-1")).toBe(false);
+  });
+});
+
+describe("数据集标注人范围", () => {
+  const records: EvalRecord[] = [
+    { ...base, id: "one", reviewStatus: "已复核", assignedOperatorId: "operator-1", reviewedByOperatorId: "operator-1" },
+    { ...base, id: "two", reviewStatus: "已复核", assignedOperatorId: "operator-2", reviewedByOperatorId: "operator-2" },
+    { ...base, id: "pending", assignedOperatorId: "operator-1" },
+    { ...base, id: "admin", reviewStatus: "已复核", assignedOperatorId: "operator-1", reviewedByOperatorId: "admin" },
+    { ...base, id: "legacy", reviewStatus: "已复核", assignedOperatorId: "operator-1" },
+    { ...base, id: "unowned", reviewStatus: "已复核" },
+  ];
+  it("运营1只看到自己已标注结果，包含有归属的历史完成记录", () => {
+    expect(operatorDatasetRecords(records, "user", "operator-1").map((record) => record.id)).toEqual(["one", "legacy"]);
+  });
+  it("运营2只看到自己已标注结果", () => {
+    expect(operatorDatasetRecords(records, "user", "operator-2").map((record) => record.id)).toEqual(["two"]);
+  });
+  it("运营admin可以查看全部记录", () => {
+    expect(operatorDatasetRecords(records, "admin", "operator-1")).toEqual(records);
+  });
+  it("重新派单不能改变已保存的实际标注人", () => {
+    const reassigned = { ...records[0], ...base, reviewStatus: "已复核" as const, assignedOperatorId: "operator-2", reviewedByOperatorId: "operator-1" };
+    expect(operatorDatasetRecords([reassigned], "user", "operator-2")).toEqual([]);
+    expect(operatorDatasetRecords([reassigned], "user", "operator-1")).toHaveLength(1);
   });
 });
