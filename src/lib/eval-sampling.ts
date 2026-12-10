@@ -7,7 +7,17 @@ export interface SampleQuota {
   high: number;
 }
 
-export const DEFAULT_QUOTA: SampleQuota = { down: 12, up: 12, low: 12, high: 12 };
+export interface QuestionDateRange {
+  startDate: string;
+  endDate: string;
+}
+
+export interface SampleFilters extends QuestionDateRange {
+  scenarios: readonly EvalRecord["scenario"][];
+}
+
+export const DEFAULT_QUOTA: SampleQuota = { down: 5, up: 5, low: 5, high: 5 };
+export const SAMPLE_QUOTA_VERSION = 2;
 
 export interface SamplePick {
   id: string;
@@ -29,6 +39,29 @@ export function returnQueueToOverview(records: EvalRecord[]): EvalRecord[] {
 /** 总览单选、全选和批量入队只接受未入队会话。 */
 export function canSelectForQueue(record: EvalRecord): boolean {
   return !isQueued(record);
+}
+
+export function sampleDateKey(value: string): string | undefined {
+  const match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?=$|[T\s])/.exec(value.trim());
+  if (!match) return undefined;
+  const [, year, month = "", day = ""] = match;
+  const key = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  // Compare calendar dates without shifting a timestamp to a different time zone.
+  const date = new Date(`${key}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(key) ? key : undefined;
+}
+
+export function matchesQuestionDate(value: string, { startDate, endDate }: QuestionDateRange) {
+  if (!startDate && !endDate) return true;
+  const date = sampleDateKey(value);
+  return date !== undefined && (!startDate || date >= startDate) && (!endDate || date <= endDate);
+}
+
+export function filterSampleCandidates(records: EvalRecord[], { scenarios, startDate, endDate }: SampleFilters): EvalRecord[] {
+  const selected = new Set(scenarios);
+  return records.filter((record) => !isQueued(record)
+    && (!selected.size || selected.has(record.scenario))
+    && matchesQuestionDate(record.date, { startDate, endDate }));
 }
 
 /** 已完成优先；入队或有草稿为待标注，其余为未标注。 */
@@ -84,13 +117,21 @@ function takeAcrossScenarios(records: EvalRecord[], quota: number, compare: (a: 
   return picked;
 }
 
-/** 旧反馈总名额拆成点踩、点赞两份，保持原总量；新配额各自保存。 */
-export function restoreSampleQuota(saved: Partial<SampleQuota> & { priority?: number }): SampleQuota {
+/** 旧版四步默认值更新为每步 5 条，已调整的名额继续使用。 */
+export function restoreSampleQuota(saved: (Partial<SampleQuota> & { priority?: number; version?: number }) | null): SampleQuota {
+  if (!saved) return DEFAULT_QUOTA;
   const legacy = saved.priority;
   const validLegacy = typeof legacy === "number" && Number.isFinite(legacy) && legacy >= 0;
-  const down = validLegacy ? Math.ceil(legacy / 2) : DEFAULT_QUOTA.down;
-  const up = validLegacy ? Math.floor(legacy / 2) : DEFAULT_QUOTA.up;
-  return { down: saved.down ?? down, up: saved.up ?? up, low: saved.low ?? DEFAULT_QUOTA.low, high: saved.high ?? DEFAULT_QUOTA.high };
+  const down = saved.down ?? (validLegacy ? Math.ceil(legacy / 2) : undefined);
+  const up = saved.up ?? (validLegacy ? Math.floor(legacy / 2) : undefined);
+  const { low, high } = saved;
+  if (saved.version === undefined && [down, up, low, high].every((value) => value === 12)) return DEFAULT_QUOTA;
+  return {
+    down: down ?? DEFAULT_QUOTA.down,
+    up: up ?? DEFAULT_QUOTA.up,
+    low: low ?? DEFAULT_QUOTA.low,
+    high: high ?? DEFAULT_QUOTA.high,
+  };
 }
 
 /** 自动抽样：点踩 → 点赞 → 同场景低分 → 同场景高分；各规则独立名额，不补抽。 */

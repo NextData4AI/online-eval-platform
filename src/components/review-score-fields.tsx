@@ -9,7 +9,7 @@ interface ScoreFieldsProps<K extends string> {
   scale: 4 | 5;
   total: number | undefined;
   execution?: boolean;
-  onChange: (key: K, value: number | "不适用" | "待核验" | undefined) => void;
+  onChange: (key: K, value: number | "不适用" | undefined) => void;
 }
 
 export function ReviewScoreFields<K extends string>({ title, dimensions, scores, scale, total, execution = false, onChange }: ScoreFieldsProps<K>) {
@@ -38,13 +38,9 @@ export function ReviewScoreFields<K extends string>({ title, dimensions, scores,
             ))}
           </div>
           {execution && (
-            <div className="flex gap-1">
-              {(["不适用", "待核验"] as const).map((value) => (
-                <Button key={value} type="button" variant={scores[dim.key] === value ? "secondary" : "ghost"} size="sm"
-                  aria-label={`人工${dim.label}${value}`} aria-pressed={scores[dim.key] === value}
-                  onClick={() => onChange(dim.key, value)} className="h-7 flex-1 text-xs">{value}</Button>
-              ))}
-            </div>
+            <Button type="button" variant={scores[dim.key] === "不适用" ? "secondary" : "ghost"} size="sm"
+              aria-label={`人工${dim.label}不适用`} aria-pressed={scores[dim.key] === "不适用"}
+              onClick={() => onChange(dim.key, "不适用")} className="h-7 w-full text-xs">不适用</Button>
           )}
           {dim.description && <p className="text-[11px] leading-relaxed text-muted-foreground">{dim.description}</p>}
         </div>

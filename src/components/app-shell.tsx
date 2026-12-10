@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
-import { Activity, BookOpen, ChevronDown, ChevronRight, ClipboardCheck, Database, FileText, FlaskConical, Globe, LayoutDashboard, Settings, SlidersHorizontal, Wrench, Bell, UserRound } from "lucide-react";
+import { Link, Navigate, useRouterState } from "@tanstack/react-router";
+import { Activity, BookOpen, ChevronDown, ChevronRight, ClipboardCheck, Database, FileText, FlaskConical, Globe, LayoutDashboard, Settings, SlidersHorizontal, Wrench, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CURRENT_OPERATOR } from "@/lib/eval-operator";
+import { DEMO_OPERATORS, DemoSessionProvider, useDemoSession } from "@/components/demo-session";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sidebar, SidebarContent, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 
 const NAV_ITEMS = [
@@ -50,33 +51,43 @@ function AppSidebar() {
 function AdminWorkspace({ children }: { children: ReactNode }) {
   const currentPath = useRouterState({ select: (router) => router.location.pathname });
   const { setOpenMobile } = useSidebar();
+  const { operator, selectOperator } = useDemoSession();
+  const isAdmin = operator.role === "admin";
   const currentTitle = NAV_ITEMS.find((item) => item.url === currentPath)?.title ?? "评测运营总览";
   return <>
     <header className="fixed inset-x-0 top-0 z-40 flex h-12 items-center justify-between border-b border-border bg-card px-3 md:px-4">
-      <div className="flex min-w-0 items-center gap-2"><SidebarTrigger aria-label="展开或收起导航" /><span className="truncate text-sm font-semibold">Maimai - AI助手后台</span></div>
+      <div className="flex min-w-0 items-center gap-2">{isAdmin && <SidebarTrigger aria-label="展开或收起导航" />}<span className="truncate text-sm font-semibold">Maimai - AI助手后台</span></div>
       <div className="flex shrink-0 items-center gap-4 text-xs">
         <div className="hidden items-center gap-1.5 text-muted-foreground sm:flex"><Globe className="size-3.5" /><span>简体中文</span></div>
-        <div className="flex items-center gap-1.5 text-foreground" aria-label={`当前用户展示：${CURRENT_OPERATOR.displayName}`}><UserRound className="size-3.5" /><span>{CURRENT_OPERATOR.displayName}</span></div>
+        <span className="hidden text-muted-foreground sm:inline">演示角色</span>
+        <Select value={operator.id} onValueChange={selectOperator}>
+          <SelectTrigger aria-label="演示角色" className="h-8 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {DEMO_OPERATORS.map((item) => <SelectItem key={item.id} value={item.id}>{item.role === "admin" ? `标注管理员 · ${item.displayName}` : item.displayName}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </div>
     </header>
     <div className="flex min-h-svh w-full pt-12">
-      <AppSidebar />
+      {isAdmin && <AppSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
         <section className="border-b border-border bg-card px-4 pt-4 md:px-6">
           <nav aria-label="当前位置" className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><span>观测与运维</span><ChevronRight className="size-3" /><span>评测运营中心</span><ChevronRight className="size-3" /><span className="text-foreground">{currentTitle}</span></nav>
           <h1 className="mb-3 flex items-center gap-2 text-xl font-semibold"><FlaskConical className="size-5 text-primary" />评测运营中心</h1>
           <nav aria-label="评测运营页面" className="flex gap-4 overflow-x-auto md:gap-7">
-            {NAV_ITEMS.map((item) => <Button key={item.url} asChild variant="ghost" className={`h-11 shrink-0 rounded-none border-b-2 px-0 text-sm hover:bg-transparent ${currentPath === item.url ? "border-primary text-primary hover:text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+            {NAV_ITEMS.filter((item) => isAdmin || item.url !== "/").map((item) => <Button key={item.url} asChild variant="ghost" className={`h-11 shrink-0 rounded-none border-b-2 px-0 text-sm hover:bg-transparent ${currentPath === item.url ? "border-primary text-primary hover:text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
               <Link to={item.url} aria-current={currentPath === item.url ? "page" : undefined} onClick={() => setOpenMobile(false)}><item.icon className="size-4" />{item.title}</Link>
             </Button>)}
           </nav>
         </section>
-        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
+        <main key={operator.id} className="min-w-0 flex-1 p-4 md:p-6">
+          {!isAdmin && currentPath === "/" ? <Navigate to="/review" replace /> : children}
+        </main>
       </div>
     </div>
   </>;
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="admin-shell bg-background"><AdminWorkspace>{children}</AdminWorkspace></SidebarProvider>;
+  return <DemoSessionProvider><SidebarProvider className="admin-shell bg-background"><AdminWorkspace>{children}</AdminWorkspace></SidebarProvider></DemoSessionProvider>;
 }

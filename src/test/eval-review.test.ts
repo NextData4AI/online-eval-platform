@@ -24,10 +24,12 @@ describe("人工填写提交", () => {
     expect(validateReview({ ...draft, executionScores: { planning: 4 } })).toBeDefined();
     expect(validateReview({ ...draft, executionScores: { planning: 4, retrieval: 4, tools: 4, verification: 4, efficiency: 4 } })).toBeUndefined();
   });
-  it("待核验可以保存草稿但不能提交", () => {
+  it("历史待核验项补评分或选择不适用后可以提交", () => {
     const pending: ReviewDraft = { ...draft, executionScores: { planning: "待核验", retrieval: 4, tools: 4, verification: 4, efficiency: 4 } };
     expect(validateDraftScores(pending)).toBeUndefined();
-    expect(validateReview(pending)).toBeDefined();
+    expect(validateReview(pending)).toContain("填写分数或选择「不适用」");
+    expect(validateReview({ ...pending, executionScores: { ...pending.executionScores, planning: 4 } })).toBeUndefined();
+    expect(validateReview({ ...pending, executionScores: { ...pending.executionScores, planning: "不适用" } })).toBeUndefined();
   });
   it("执行质量不适用项不计入分母", () => {
     expect(calcExecutionScore({ planning: 4, retrieval: 4, tools: "不适用", verification: 4, efficiency: 4 }, 4)).toBe(100);

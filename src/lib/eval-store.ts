@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useDemoSession } from "@/components/demo-session";
 import type { EvalRecord } from "./eval-types";
 import { returnQueueToOverview } from "./eval-sampling";
-import { backfillConfirmedReviewers } from "./eval-operator";
+import { backfillConfirmedReviewers, canSeeEvaluation, DEMO_REVIEWERS, ownsAnnotation } from "./eval-operator";
 import { applySavedReviewScoreRule } from "./eval-review";
+import { assignmentPatches, type QueuePick } from "./eval-queue";
 
 const RECORDS_KEY = "maimai_eval_records_v2";
 const ISSUES_KEY = "maimai_eval_issues_v2";
@@ -30,6 +32,7 @@ function notifyStoreUpdated() {
 }
 
 export function useEvalStore() {
+  const { operator } = useDemoSession();
   const [records, setRecords] = useState<EvalRecord[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
@@ -74,15 +77,18 @@ export function useEvalStore() {
   }, []);
 
   const importRecords = useCallback((newRecords: EvalRecord[]) => {
+    if (operator.role !== "admin") return;
     const next = [...newRecords, ...loadFromStorage<EvalRecord[]>(RECORDS_KEY, [])];
     window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
     notifyStoreUpdated();
-  }, []);
+  }, [operator]);
 
   const updateRecord = useCallback((id: string, changes: Partial<EvalRecord> | ((record: EvalRecord) => Partial<EvalRecord>)) => {
+    let saved = false;
     const next = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []).map((record) => {
-      if (record.id !== id) return record;
+      if (record.id !== id || !canSeeEvaluation(record, operator)) return record;
       const patch = typeof changes === "function" ? changes(record) : changes;
+      if ((patch.reviewStatus || patch.reviewDraft) && (!ownsAnnotation(record, operator) || record.reviewStatus === "已复核")) return record;
       const updated = { ...record, ...patch };
       if (patch.reviewStatus === "已复核") delete updated.reviewDraft;
       if (patch.materialSufficient === true) delete updated.missingType;
@@ -92,35 +98,45 @@ export function useEvalStore() {
         delete updated.finalConclusion;
         delete updated.finalScore;
       }
+      saved = true;
       return updated;
     });
-    window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
-    notifyStoreUpdated();
-  }, []);
+    if (saved) {
+      window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+      notifyStoreUpdated();
+    }
+    return saved;
+  }, [operator]);
 
-  /** 一次写入多条会话的修改，用于批量入队与移出队列。 */
-  const patchRecords = useCallback((patches: Map<string, Partial<EvalRecord>>) => {
-    const next = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []).map((record) => {
+  const assignRecords = useCallback((picks: QueuePick[], operatorId: string) => {
+    if (operator.role !== "admin" || !DEMO_REVIEWERS.some((reviewer) => reviewer.id === operatorId)) return 0;
+    const existing = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []);
+    const patches = assignmentPatches(existing, picks, operatorId);
+    if (!patches.size) return 0;
+    const next = existing.map((record) => {
       const patch = patches.get(record.id);
       return patch ? { ...record, ...patch } : record;
     });
     window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
     notifyStoreUpdated();
-  }, []);
+    return patches.size;
+  }, [operator]);
 
   const clearAllData = useCallback(() => {
+    if (operator.role !== "admin") return;
     window.localStorage.removeItem(RECORDS_KEY);
     window.localStorage.removeItem(ISSUES_KEY);
     setRecords([]);
     notifyStoreUpdated();
-  }, []);
+  }, [operator]);
 
+  const visibleRecords = useMemo(() => operator.role === "admin" ? records : records.filter((record) => canSeeEvaluation(record, operator)), [records, operator]);
   return {
-    records,
+    records: visibleRecords,
     hydrated,
     importRecords,
     updateRecord,
-    patchRecords,
+    assignRecords,
     clearAllData,
   };
 }

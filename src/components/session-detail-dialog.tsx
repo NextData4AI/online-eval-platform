@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Languages, ListPlus, LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -10,14 +10,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { toast } from "sonner";
 import { CalibrationStatusBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
 import { CalibrationNotes } from "@/components/calibration-notes";
 import { datasetPlacement, recordCalibrationStatus } from "@/lib/eval-dataset";
 import { DatasetSelector } from "@/components/dataset-selector";
 import { RegressionSection } from "@/components/regression-section";
-import { isQueued } from "@/lib/eval-sampling";
-import { queuePatches } from "@/lib/eval-queue";
+import { canAssignAnnotation } from "@/lib/eval-queue";
+import { assigneeName } from "@/lib/eval-operator";
+import { useDemoSession } from "@/components/demo-session";
+import { AssignQueueDialog } from "@/components/assign-queue-dialog";
 import { ConversationTranscript } from "@/components/conversation-transcript";
 import { translateConversation } from "@/lib/eval-translation.functions";
 import { useEvalStore } from "@/lib/eval-store";
@@ -102,16 +103,20 @@ function ExecutionScoreList({ scores, scale }: { scores: Partial<ExecutionScores
 
 export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, machineOnly = false, focusRegression = false, focusCalibration = false }: SessionDetailDialogProps) {
   const translate = useServerFn(translateConversation);
-  const { records, updateRecord, patchRecords } = useEvalStore();
+  const { updateRecord } = useEvalStore();
+  const { operator } = useDemoSession();
   const [language, setLanguage] = useState<ConversationLanguage>("原文");
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
   const [choosingDataset, setChoosingDataset] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const detailTitle = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     setLanguage("原文");
     setTranslationError("");
     setChoosingDataset(false);
+    setAssigning(false);
   }, [record?.id]);
 
   if (!record) return null;
@@ -181,7 +186,7 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
       <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl gap-0 overflow-y-auto rounded-xl p-0 sm:max-w-6xl" aria-label={`${machineOnly ? "机评" : "会话"} ${record.seq} 详情`} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader className="min-w-0 border-b border-border px-5 py-4 pr-12 sm:px-6">
           <DialogDescription className="font-mono text-[11px]">会话 #{record.seq} · {record.date} · {record.country}</DialogDescription>
-          <DialogTitle className="mt-1 break-words text-left text-xl">{machineOnly ? `机评详情 · ${record.plantName || `会话 ${record.seq}`}` : record.plantName || `会话 ${record.seq}`}</DialogTitle>
+          <DialogTitle ref={detailTitle} tabIndex={-1} className="mt-1 break-words text-left text-xl outline-none">{machineOnly ? `机评详情 · ${record.plantName || `会话 ${record.seq}`}` : record.plantName || `会话 ${record.seq}`}</DialogTitle>
           <div className="flex flex-wrap gap-2 pt-1">
             <Badge variant="secondary">{record.scenario}</Badge>
             <Badge variant="outline">用户反馈：{record.userFeedback}</Badge>
@@ -190,14 +195,12 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
           </div>
           {reviewed && <div className="flex flex-wrap items-center gap-3 pt-1"><PlacementChips record={record} /><Button size="sm" onClick={() => setChoosingDataset(true)}>调整数据集</Button></div>}
           {reviewed && placement?.calibration && <div className="flex items-center gap-2 pt-1 text-xs" aria-live="polite"><span>校准状态</span><CalibrationStatusBadge record={record} /></div>}
-          {machineOnly && <div className="pt-2">
-            <Button size="sm" disabled={isQueued(record)} onClick={() => {
-              if (isQueued(record)) return;
-              const patches = queuePatches(records, [{ id: record.id, source: "手动添加", signals: [] }]);
-              if (!patches.size) return;
-              patchRecords(patches);
-              toast.success("已添加到人工标注队列");
-            }}><ListPlus className="mr-1.5 h-4 w-4" />{isQueued(record) ? "已在标注队列" : "添加到标注队列"}</Button>
+          {machineOnly && operator.role === "admin" && <div className="pt-2">
+            {canAssignAnnotation(record) ? (
+              <Button size="sm" aria-haspopup="dialog" onClick={() => setAssigning(true)}>
+                <ListPlus className="mr-1.5 h-4 w-4" />分发标注任务
+              </Button>
+            ) : record.assignedOperatorId && <Badge variant="secondary">已分配给 {assigneeName(record.assignedOperatorId)}</Badge>}
           </div>}
         </DialogHeader>
 
@@ -251,6 +254,8 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
         </div>
       </DialogContent>
       {reviewed && choosingDataset && <DatasetSelector key={record.id} record={record} onClose={() => setChoosingDataset(false)} />}
+      {machineOnly && assigning && <AssignQueueDialog picks={[{ id: record.id, source: "手动添加", signals: [] }]}
+        onClose={() => setAssigning(false)} returnFocusTo={detailTitle.current} />}
     </Dialog>
   );
 }

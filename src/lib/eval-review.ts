@@ -58,10 +58,9 @@ export function validateReview(draft: ReviewDraft): string | undefined {
   const invalid = validateDraftScores(draft);
   if (invalid) return invalid;
   if (!completeScores(draft.scores, draft.scoreScale ?? 5)) return `请完整填写回答质量五个维度的人工分数（0—${draft.scoreScale ?? 5} 分）`;
-  if (draft.executionScores && EXECUTION_META.some(({ key }) => draft.executionScores?.[key] === undefined))
-    return "请完整填写执行质量五个维度，无法核验时请选择待核验";
-  if (draft.executionScores && Object.values(draft.executionScores).includes("待核验"))
-    return "执行质量仍有待核验项，请保存草稿，核验后再提交";
+  const executionScores = draft.executionScores;
+  if (executionScores && EXECUTION_META.some(({ key }) => executionScores[key] === undefined || executionScores[key] === "待核验"))
+    return "请为执行质量中未完成的维度填写分数或选择「不适用」";
   if (!draft.conclusion) return "请选择人工评分结论";
   if (draft.conclusion === "不通过" && !draft.failReason.trim())
     return "结论为「不通过」时，请填写不通过原因";

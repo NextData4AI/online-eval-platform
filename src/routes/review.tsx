@@ -17,7 +17,11 @@ import {
   Search,
 } from "lucide-react";
 import { PlacementChips, RelationBadge } from "@/components/annotation-badges";
+import { AnnotationStatusFilter, type AnnotationStatusFilterValue } from "@/components/annotation-status-filter";
+import { AssignQueueDialog } from "@/components/assign-queue-dialog";
 import { DatasetSelector } from "@/components/dataset-selector";
+import { useDemoSession } from "@/components/demo-session";
+import { ALL_QUESTION_DATES, QuestionDateRangePicker } from "@/components/question-date-range";
 import { SessionDetailDialog } from "@/components/session-detail-dialog";
 import { canAnnotateIndependently, datasetPlacement, machineRelation, recordRelation, submittedReviewDatasets } from "@/lib/eval-dataset";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,8 +43,9 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
-import { isQueued } from "@/lib/eval-sampling";
-import { currentReviewerPatch } from "@/lib/eval-operator";
+import { annotationStatus, isQueued, matchesQuestionDate } from "@/lib/eval-sampling";
+import { assigneeName, currentReviewerPatch, ownsAnnotation, queueAnnotatorName } from "@/lib/eval-operator";
+import { canAssignAnnotation } from "@/lib/eval-queue";
 import { HUMAN_PASS_SCORE, completeScores, validateReview, validateDraftScores, calcExecutionScore, initializeExecutionScores, humanConclusionFromScore } from "@/lib/eval-review";
 import {
   DIMENSION_META,
@@ -73,6 +78,7 @@ export const Route = createFileRoute("/review")({
 });
 
 const countryNames = new Intl.DisplayNames("zh-CN", { type: "region", fallback: "none" });
+const comparisonActionHover = "hover:bg-primary hover:text-primary-foreground";
 
 function formatCountryName(country: string) {
   const code = country.trim().toUpperCase();
@@ -81,11 +87,14 @@ function formatCountryName(country: string) {
 
 function ReviewWorkbenchPage() {
   const translate = useServerFn(translateConversation);
+  const { operator } = useDemoSession();
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
   const { records: allRecords, updateRecord } = useEvalStore();
   const records = allRecords.filter(isQueued);
-  const [statusFilter, setStatusFilter] = useState<"全部" | "待复核" | "已复核">("全部");
+  const [statusFilter, setStatusFilter] = useState<AnnotationStatusFilterValue>("全部");
+  const [annotatorFilter, setAnnotatorFilter] = useState<string | null>(null);
+  const [dateFilter, setDateFilter] = useState(ALL_QUESTION_DATES);
   const [questionQuery, setQuestionQuery] = useState("");
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>(records[0]?.id ?? "");
@@ -100,6 +109,7 @@ function ReviewWorkbenchPage() {
   const [missingType, setMissingType] = useState<MissingContentType>("缺硬件资料/APP用户手册");
   const [failReason, setFailReason] = useState("");
   const [chooseDatasetId, setChooseDatasetId] = useState<string | null>(null);
+  const [assignmentId, setAssignmentId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ recordId: string; section: "回归" | "校准"; trigger: HTMLButtonElement } | null>(null);
   const comparisonRef = useRef<HTMLElement>(null);
   const submittedId = useRef<string | null>(null);
@@ -111,7 +121,11 @@ function ReviewWorkbenchPage() {
   const matchingQuestions = questionKeyword
     ? records.filter((record) => record.question.toLocaleLowerCase().includes(questionKeyword))
     : records;
-  const filtered = matchingQuestions.filter((record) => statusFilter === "全部" || record.reviewStatus === statusFilter);
+  const annotators = new Set(operator.role === "admin" ? records.map(queueAnnotatorName) : []);
+  if (annotatorFilter !== null) annotators.add(annotatorFilter);
+  const filtered = matchingQuestions.filter((record) => (statusFilter === "全部" || annotationStatus(record) === statusFilter)
+    && (operator.role !== "admin" || annotatorFilter === null || queueAnnotatorName(record) === annotatorFilter)
+    && matchesQuestionDate(record.date, dateFilter));
   const current = records.find((r) => r.id === selectedId) ?? filtered[0] ?? records[0];
 
   useEffect(() => {
@@ -139,27 +153,102 @@ function ReviewWorkbenchPage() {
     setTranslationError("");
   }, [current?.id]);
 
-  if (!current) {
-    return (
-      <div className="mx-auto flex min-h-[60vh] max-w-lg flex-col items-center justify-center text-center">
-        <div className="rounded-xl border border-dashed border-border bg-card p-8">
-          <h2 className="text-base font-semibold text-foreground">暂无待标注会话</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {allRecords.length
-              ? "标注队列只放抽样选中的会话。请到评测运营总览的「全量机评明细」手动勾选，或使用自动抽样加入队列。"
-              : "请上传评测表（支持 .xlsx / .xls / .csv），再从全量机评明细中抽样加入标注队列。"}
-          </p>
-          <div className="mt-5 flex justify-center">
-            {allRecords.length ? (
-              <Button asChild><Link to="/">去全量机评明细抽样</Link></Button>
-            ) : (
-              <UploadReviewButton size="default" label="上传评测表 (.xlsx / .csv)" />
-            )}
+  const queue = (
+      <Card role="region" aria-label="标注队列" className="flex h-[min(70dvh,48rem)] w-full min-h-0 min-w-0 flex-col">
+        <CardHeader className="border-b border-border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground" aria-live="polite">显示 {filtered.length} 条</p>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <div className="relative min-w-[min(100%,11rem)] flex-1 sm:w-64">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input type="search" ref={queueSearchRef} aria-label="搜索当前问题" placeholder="搜索当前问题"
+                  value={questionQuery} onChange={(event) => setQuestionQuery(event.target.value)} className="pl-8" />
+              </div>
+              <AnnotationStatusFilter value={statusFilter} onChange={setStatusFilter} />
+              {operator.role === "admin" && (
+                <Select value={annotatorFilter === null ? "all" : `person:${annotatorFilter}`}
+                  onValueChange={(value) => setAnnotatorFilter(value === "all" ? null : value.slice("person:".length))}>
+                  <SelectTrigger aria-label="标注人员筛选" className="w-36">
+                    <SelectValue>{annotatorFilter ?? "标注人员"}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">全部人员</SelectItem>
+                    {[...annotators].sort((first, second) => first.localeCompare(second, "zh-CN")).map((name) => (
+                      <SelectItem key={name} value={`person:${name}`}>{name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              <QuestionDateRangePicker records={records} range={dateFilter} onChange={setDateFilter} size="default" />
+            </div>
           </div>
-        </div>
-      </div>
-    );
-  }
+        </CardHeader>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="divide-y divide-border">
+            {!filtered.length && (
+              <div className="space-y-3 p-6 text-center text-xs text-muted-foreground">
+                {records.length ? <p>没有符合筛选条件的问答</p> : operator.role === "user" ? <p>暂无分配给你的标注任务</p> : (
+                  <>
+                    <p>{allRecords.length ? "暂无标注任务，可先在总览选取问答并分发。" : "暂无机评记录，请先上传评测表。"}</p>
+                    {allRecords.length ? <Button asChild size="sm"><Link to="/">去全量机评明细</Link></Button> : <UploadReviewButton />}
+                  </>
+                )}
+              </div>
+            )}
+            {filtered.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={(event) => {
+                    setSelectedId(item.id);
+                    queueItemTrigger.current = event.currentTarget;
+                    setWorkbenchOpen(true);
+                  }}
+                  className="w-full p-3 text-left transition-colors hover:bg-muted/50"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      #{item.seq}
+                    </span>
+                    <div className="flex flex-wrap items-center justify-end gap-1">
+                      <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                        {item.country}
+                      </Badge>
+                      <Badge
+                        variant={item.reviewStatus === "已复核" ? "default" : "secondary"}
+                        className="px-1.5 py-0 text-[10px]"
+                      >
+                        {item.reviewStatus === "已复核" ? "已标注" : "待标注"}
+                      </Badge>
+                    </div>
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 text-xs font-medium text-foreground">
+                    {item.question}
+                  </p>
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span className="flex min-w-0 items-center gap-1"><span className="truncate">{item.scenario}</span>{item.reviewStatus === "已复核" && <RelationBadge relation={recordRelation(item)} />}</span>
+                    <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+                      {item.userFeedback === "点踩" && (
+                        <ThumbsDown className="h-3 w-3 text-destructive" />
+                      )}
+                      {item.userFeedback === "点赞" && (
+                        <ThumbsUp className="h-3 w-3 text-success" />
+                      )}
+                      {operator.role === "admin" && (
+                        <span>{queueAnnotatorName(item)}</span>
+                      )}
+                      <span>{item.date}</span>
+                    </span>
+                  </div>
+                </button>
+            ))}
+          </div>
+        </ScrollArea>
+      </Card>
+  );
+
+  if (!current) return queue;
 
   const scoreScale = current.reviewDraft?.scoreScale ?? current.humanScoreScale ?? 5;
   const filledScores = completeScores(scores, scoreScale);
@@ -172,7 +261,7 @@ function ReviewWorkbenchPage() {
   const shownAnswer = chinese ? current.translatedAnswer : current.answer;
   const isReviewed = current.reviewStatus === "已复核";
   const machineVisible = isReviewed;
-  const canAnnotate = canAnnotateIndependently(current);
+  const canAnnotate = canAnnotateIndependently(current) && ownsAnnotation(current, operator);
   const scoreConclusion = canAnnotate ? humanConclusionFromScore(liveTotal) : undefined;
   const conclusion = isReviewed ? current.humanConclusion ?? "" : scoreConclusion ?? chosenConclusion;
   const relation = recordRelation(current);
@@ -181,18 +270,18 @@ function ReviewWorkbenchPage() {
   function goToNextPending() {
     const index = records.findIndex((record) => record.id === current?.id);
     const ordered = [...records.slice(index + 1), ...records.slice(0, index)];
-    const next = ordered.find(canAnnotateIndependently);
+    const next = ordered.find((record) => canAnnotateIndependently(record) && ownsAnnotation(record, operator));
     if (next) setSelectedId(next.id);
   }
 
   function handleSaveDraft() {
-    if (!current || !canAnnotateIndependently(current)) return;
+    if (!current || !canAnnotate) return;
     const error = validateDraftScores({ scores, scoreScale, executionScores, conclusion, failReason, materialSufficient, missingType });
     if (error) {
       toast.error(error);
       return;
     }
-    updateRecord(current.id, {
+    const saved = updateRecord(current.id, {
       reviewStatus: "待复核",
       reviewDraft: {
         scores,
@@ -204,7 +293,8 @@ function ReviewWorkbenchPage() {
         missingType,
       },
     });
-    toast.success("草稿已保存，尚未提交标注");
+    if (saved) toast.success("草稿已保存，尚未提交标注");
+    else toast.error("会话归属已更新，请重新打开后再试");
   }
 
   async function showChineseConversation() {
@@ -231,7 +321,7 @@ function ReviewWorkbenchPage() {
   }
 
   function handleSubmitHumanReview() {
-    if (!current || !canAnnotateIndependently(current)) return;
+    if (!current || !canAnnotate) return;
     const error = validateReview({
       scores,
       scoreScale,
@@ -247,7 +337,7 @@ function ReviewWorkbenchPage() {
     }
     if (!filledScores || liveTotal === undefined || !conclusion) return;
     const patch = {
-      ...currentReviewerPatch(),
+      ...currentReviewerPatch(operator),
       annotationMode: "独立模式" as const,
       reviewStatus: "已复核" as const,
       humanScores: filledScores,
@@ -261,99 +351,14 @@ function ReviewWorkbenchPage() {
       ...(materialSufficient ? {} : { missingType }),
     };
     submittedId.current = current.id;
-    updateRecord(current.id, { ...patch, ...submittedReviewDatasets({ ...current, ...patch }) });
+    if (!updateRecord(current.id, { ...patch, ...submittedReviewDatasets({ ...current, ...patch }) })) {
+      submittedId.current = null;
+      toast.error("会话归属已更新，请重新打开后再试");
+      return;
+    }
     toast.success(`已提交 · ${machineRelation(current.machineConclusion, conclusion)}`);
   }
 
-  const queue = (
-      <Card role="region" aria-label="标注队列" className="flex h-[min(70dvh,48rem)] w-full min-h-0 min-w-0 flex-col">
-        <CardHeader className="space-y-2.5 border-b border-border p-3">
-          <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
-            {(["全部", "待复核", "已复核"] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                aria-pressed={statusFilter === tab}
-                onClick={() => setStatusFilter(tab)}
-                className={`whitespace-nowrap rounded px-1 py-1 text-[11px] font-medium transition-colors ${
-                  statusFilter === tab
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {tab === "全部" ? "全部" : tab === "待复核" ? "待标注" : "已标注"}
-              </button>
-            ))}
-          </div>
-          <div className="relative">
-            <Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-2 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              type="search"
-              ref={queueSearchRef}
-              aria-label="搜索当前问题"
-              placeholder="搜索当前问题"
-              value={questionQuery}
-              onChange={(event) => setQuestionQuery(event.target.value)}
-              className="h-8 pl-7"
-            />
-          </div>
-          <p className="text-xs text-muted-foreground" aria-live="polite">显示 {filtered.length} 条</p>
-        </CardHeader>
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="divide-y divide-border">
-            {!filtered.length && (
-              <p className="px-3 py-5 text-center text-xs text-muted-foreground">
-                {questionKeyword ? "未找到匹配的问题" : "当前状态暂无会话"}
-              </p>
-            )}
-            {filtered.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={(event) => {
-                    setSelectedId(item.id);
-                    queueItemTrigger.current = event.currentTarget;
-                    setWorkbenchOpen(true);
-                  }}
-                  className="w-full p-3 text-left transition-colors hover:bg-muted/50"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      #{item.seq}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                        {item.country}
-                      </Badge>
-                      <Badge
-                        variant={item.reviewStatus === "已复核" ? "default" : "secondary"}
-                        className="px-1.5 py-0 text-[10px]"
-                      >
-                        {item.reviewStatus === "已复核" ? "已标注" : "待标注"}
-                      </Badge>
-                    </div>
-                  </div>
-                  <p className="mt-1.5 line-clamp-2 text-xs font-medium text-foreground">
-                    {item.question}
-                  </p>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span className="flex min-w-0 items-center gap-1"><span className="truncate">{item.scenario}</span>{item.reviewStatus === "已复核" && <RelationBadge relation={recordRelation(item)} />}</span>
-                    <span className="flex items-center gap-1">
-                      {item.userFeedback === "点踩" && (
-                        <ThumbsDown className="h-3 w-3 text-destructive" />
-                      )}
-                      {item.userFeedback === "点赞" && (
-                        <ThumbsUp className="h-3 w-3 text-success" />
-                      )}
-                    </span>
-                  </div>
-                </button>
-            ))}
-          </div>
-        </ScrollArea>
-      </Card>
-  );
 
   return (
     <div className="w-full">
@@ -363,6 +368,7 @@ function ReviewWorkbenchPage() {
         if (!open) {
           setChooseDatasetId(null);
           setDetail(null);
+          setAssignmentId(null);
         }
       }}>
         <DialogContent
@@ -378,7 +384,12 @@ function ReviewWorkbenchPage() {
           }}
         >
           <DialogHeader className="border-b border-border px-4 py-3 pr-12 sm:text-left">
-            <DialogTitle ref={workbenchTitleRef} tabIndex={-1} className="text-base outline-none">人工标注工作台</DialogTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <DialogTitle ref={workbenchTitleRef} tabIndex={-1} className="text-base outline-none">人工标注工作台</DialogTitle>
+              {operator.role === "admin" && canAssignAnnotation(current) && (
+                <Button size="sm" variant="outline" aria-haspopup="dialog" onClick={() => setAssignmentId(current.id)}>分发标注任务</Button>
+              )}
+            </div>
             <DialogDescription className="sr-only">查看当前会话的对话详情并填写人工标注。</DialogDescription>
           </DialogHeader>
           <div className="min-h-0 overflow-y-auto p-3 sm:p-4">
@@ -475,18 +486,18 @@ function ReviewWorkbenchPage() {
                       <section ref={comparisonRef} tabIndex={-1} className="space-y-2.5 rounded-lg border border-border bg-muted/40 p-3" aria-label="人机比对结果">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 text-xs"><span className="font-semibold">人机比对</span><RelationBadge relation={relation} /></div>
-                          {records.some(canAnnotateIndependently) && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={goToNextPending}>下一条待标注<ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>}
+                          {records.some((record) => canAnnotateIndependently(record) && ownsAnnotation(record, operator)) && <Button size="sm" variant="outline" className={`h-7 ${comparisonActionHover}`} onClick={goToNextPending}>下一条待标注<ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>}
                         </div>
                         <p className="text-[11px] text-muted-foreground">人工 {current.humanConclusion} · 机评 {current.machineConclusion}</p>
                         <PlacementChips record={current} />
                         <div className="flex flex-wrap gap-2">
                           {placement?.candidate ? (
-                            <Button size="sm" aria-haspopup="dialog" onClick={(event) => setDetail({ recordId: current.id, section: "回归", trigger: event.currentTarget })}>处理回归候选</Button>
+                            <Button size="sm" variant="outline" className={comparisonActionHover} aria-haspopup="dialog" onClick={(event) => setDetail({ recordId: current.id, section: "回归", trigger: event.currentTarget })}>问题修复</Button>
                           ) : relation !== "误判" && (
-                            <Button asChild size="sm"><Link to="/cases" search={{ view: placement?.pool ?? "全部", session: current.id }}>查看数据集会话</Link></Button>
+                            <Button asChild size="sm" variant="outline" className={comparisonActionHover}><Link to="/cases" search={{ view: placement?.pool, session: current.id }}>查看数据集会话</Link></Button>
                           )}
-                          {placement?.calibration && <Button size="sm" variant="outline" aria-haspopup="dialog" onClick={(event) => setDetail({ recordId: current.id, section: "校准", trigger: event.currentTarget })}>评测器校准</Button>}
-                          <Button size="sm" variant="outline" onClick={() => setChooseDatasetId(current.id)}>调整数据集</Button>
+                          {placement?.calibration && <Button size="sm" variant="outline" className={comparisonActionHover} aria-haspopup="dialog" onClick={(event) => setDetail({ recordId: current.id, section: "校准", trigger: event.currentTarget })}>评测器校准</Button>}
+                          <Button size="sm" variant="outline" className={comparisonActionHover} onClick={() => setChooseDatasetId(current.id)}>调整数据集</Button>
                         </div>
                       </section>
                     )}
@@ -505,7 +516,7 @@ function ReviewWorkbenchPage() {
                         <p className="whitespace-pre-wrap break-words text-[11px] leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评理由：</span>{current.machineFailReason || "评测表未填写"}</p>
                       </section>
                     )}
-                    {!canAnnotate && <p className="text-xs text-muted-foreground">{isReviewed ? "已提交的标注仅供查看。" : "此会话此前已看过机评，本期暂不支持继续标注，原有草稿已保留。"}</p>}
+                    {!canAnnotate && <p className="text-xs text-muted-foreground">{isReviewed ? "已提交的标注仅供查看。" : !ownsAnnotation(current, operator) ? `已分配给 ${assigneeName(current.assignedOperatorId)} 填写。` : "此会话此前已看过机评，本期暂不支持继续标注，原有草稿已保留。"}</p>}
                     <fieldset disabled={!canAnnotate} className="min-w-0 space-y-4 disabled:opacity-70">
                     <ReviewScoreFields title="回答质量" dimensions={DIMENSION_META} scores={scores} scale={scoreScale} total={liveTotal}
                       onChange={(key, value) => setScores((previous) => {
@@ -608,6 +619,8 @@ function ReviewWorkbenchPage() {
             </div>
           </div>
           {chooseDatasetId === current.id && <DatasetSelector key={current.id} record={current} onClose={() => setChooseDatasetId(null)} />}
+          {assignmentId === current.id && <AssignQueueDialog picks={[{ id: current.id, source: "手动添加", signals: [] }]}
+            onClose={() => setAssignmentId(null)} returnFocusTo={workbenchTitleRef.current} />}
           {detail && (
             <SessionDetailDialog
               record={allRecords.find((record) => record.id === detail.recordId) ?? null}

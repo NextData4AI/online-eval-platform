@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ListPlus, Search } from "lucide-react";
+import { AnnotationStatusFilter, type AnnotationStatusFilterValue } from "@/components/annotation-status-filter";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AutoSampleDialog } from "@/components/auto-sample-dialog";
-import { annotationStatus, canSelectForQueue, isQueued, samplingLabels } from "@/lib/eval-sampling";
+import { AssignQueueDialog } from "@/components/assign-queue-dialog";
+import { RelationBadge } from "@/components/annotation-badges";
+import { annotationStatus, isQueued, samplingLabels } from "@/lib/eval-sampling";
 import { SessionDetailDialog } from "@/components/session-detail-dialog";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
@@ -14,10 +17,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useEvalStore } from "@/lib/eval-store";
 import { filterMachineOverview, mean, overviewStats } from "@/lib/eval-overview";
 import { calibrationStats } from "@/lib/eval-dataset";
-import { queuePatches, type QueuePick } from "@/lib/eval-queue";
-import { toast } from "sonner";
+import { canAssignAnnotation, type QueuePick } from "@/lib/eval-queue";
+import { MACHINE_RELATIONS, type MachineRelation } from "@/lib/eval-types";
+
+interface OverviewSearch {
+  view?: "comparison" | undefined;
+  relation?: MachineRelation | undefined;
+  session?: string | undefined;
+}
+
+const MACHINE_PAGE_SIZE = 25;
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): OverviewSearch => ({
+    view: search["view"] === "comparison" ? "comparison" : undefined,
+    relation: MACHINE_RELATIONS.find((relation) => relation === search["relation"]),
+    session: typeof search["session"] === "string" ? search["session"] : undefined,
+  }),
   head: () => ({ meta: [
     { title: "评测运营总览 | Maimai 评测运营平台" },
     { name: "description", content: "查看人工与自动评测通过率、场景评分、回答质量五维均分、人机对照及全量机评明细。" },
@@ -59,10 +75,18 @@ function DimensionChart({ title, data, machine = false }: { title: string; data:
 }
 
 function OverviewPage() {
-  const { records, patchRecords } = useEvalStore();
-  const [queueFilter, setQueueFilter] = useState("全部");
+  const { records, hydrated } = useEvalStore();
+  const { view, relation, session } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const comparisonSection = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if ((view === "comparison" || relation) && hydrated) comparisonSection.current?.scrollIntoView();
+  }, [view, relation, hydrated]);
+  const [queueFilter, setQueueFilter] = useState<AnnotationStatusFilterValue>("全部");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [assignment, setAssignment] = useState<QueuePick[] | null>(null);
+  const assignmentToolbar = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [scenario, setScenario] = useState("全部");
   const [conclusion, setConclusion] = useState("全部");
@@ -74,17 +98,17 @@ function OverviewPage() {
   const consistent = reviewed.filter((record) => record.humanConclusion === record.machineConclusion).length;
   const calibration = calibrationStats(records);
   const visible = filterMachineOverview(records, query, scenario, conclusion).filter((record) => queueFilter === "全部" || annotationStatus(record) === queueFilter);
-  const pageCount = Math.max(1, Math.ceil(visible.length / 50));
+  const pageCount = Math.max(1, Math.ceil(visible.length / MACHINE_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
-  const rows = visible.slice((currentPage - 1) * 50, currentPage * 50);
+  const pageStart = (currentPage - 1) * MACHINE_PAGE_SIZE;
+  const rows = visible.slice(pageStart, pageStart + MACHINE_PAGE_SIZE);
   const queued = records.filter(isQueued);
-  const chosen = records.filter((record) => selected.has(record.id) && canSelectForQueue(record));
-  const toAdd = chosen;
-  const pageSelectable = rows.filter(canSelectForQueue);
+  const chosen = records.filter((record) => selected.has(record.id) && canAssignAnnotation(record));
+  const pageSelectable = rows.filter(canAssignAnnotation);
   const pageChecked = pageSelectable.length > 0 && pageSelectable.every((record) => selected.has(record.id));
   function toggle(id: string, on: boolean) {
     const record = records.find((item) => item.id === id);
-    if (!record || !canSelectForQueue(record)) return;
+    if (!record || !canAssignAnnotation(record)) return;
     const next = new Set(selected);
     if (on) next.add(id); else next.delete(id);
     setSelected(next);
@@ -93,16 +117,6 @@ function OverviewPage() {
     const next = new Set(selected);
     for (const record of pageSelectable) { if (on) next.add(record.id); else next.delete(record.id); }
     setSelected(next);
-  }
-  function addSelected() {
-    addToQueue(toAdd.map((record) => ({ id: record.id, source: "手动添加", signals: [] })));
-  }
-  function addToQueue(picks: QueuePick[]) {
-    const patches = queuePatches(records, picks);
-    if (!patches.size) return;
-    patchRecords(patches);
-    setSelected(new Set());
-    toast.success(`已添加 ${patches.size} 条到人工标注队列`);
   }
   const kpis = [
     { label: "机评数量", value: stats.machineCount, unit: "条", detail: "全量机评会话", tone: "text-foreground" },
@@ -124,38 +138,56 @@ function OverviewPage() {
           <div className="relative min-w-0 flex-1 sm:w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="搜索问题" placeholder="搜索问题" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} className="pl-8" /></div>
           <Select value={scenario} onValueChange={(value) => { setScenario(value); setPage(1); }}><SelectTrigger className="w-36" aria-label="场景筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部场景</SelectItem>{stats.scenarios.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
           <Select value={conclusion} onValueChange={(value) => { setConclusion(value); setPage(1); }}><SelectTrigger className="w-32" aria-label="机评结论筛选"><SelectValue>{conclusion === "全部" ? "机评结论" : conclusion}</SelectValue></SelectTrigger><SelectContent><SelectItem value="全部">全部结论</SelectItem><SelectItem value="通过">通过</SelectItem><SelectItem value="不通过">不通过</SelectItem></SelectContent></Select>
-          <Select value={queueFilter} onValueChange={(value) => { setQueueFilter(value); setPage(1); }}><SelectTrigger className="w-32" aria-label="标注状态筛选"><SelectValue>{queueFilter === "全部" ? "队列状态" : queueFilter}</SelectValue></SelectTrigger><SelectContent><SelectItem value="全部">全部状态</SelectItem><SelectItem value="已标注">已标注</SelectItem><SelectItem value="待标注">待标注</SelectItem><SelectItem value="未标注">未标注</SelectItem></SelectContent></Select>
+          <AnnotationStatusFilter value={queueFilter} onChange={(value) => { setQueueFilter(value); setPage(1); }} includeUnqueued />
         </div>
       </div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">
-        <p className="text-xs text-muted-foreground">{chosen.length ? <>已勾选 <span className="font-mono font-semibold text-foreground">{chosen.length}</span> 条</> : "勾选会话后可手动加入标注队列，或用自动抽样按规则批量选取。"}<span className="ml-2">队列中 {queued.length} 条 · 未入队 {records.length - queued.length} 条</span></p>
+      <div ref={assignmentToolbar} tabIndex={-1} className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">
+        <p className="text-xs text-muted-foreground">{chosen.length ? <>已勾选 <span className="font-mono font-semibold text-foreground">{chosen.length}</span> 条</> : "可勾选待分发问答，或从未入队问答中自动抽样。"}<span className="ml-2">队列中 {queued.length} 条 · 未入队 {records.length - queued.length} 条</span></p>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={!toAdd.length} onClick={addSelected}><ListPlus className="mr-1.5 h-3.5 w-3.5" />添加到标注队列{toAdd.length ? `（${toAdd.length}）` : ""}</Button>
-          <AutoSampleDialog records={records} onConfirm={addToQueue} />
+          <Button size="sm" disabled={!chosen.length} onClick={() => setAssignment(chosen.map((record) => ({ id: record.id, source: "手动添加", signals: [] })))}><ListPlus className="mr-1.5 h-3.5 w-3.5" />分发标注任务{chosen.length ? `（${chosen.length}）` : ""}</Button>
+          <AutoSampleDialog records={records.filter(canAssignAnnotation)} onConfirm={setAssignment} />
         </div>
       </div>
       <Table className="min-w-[1120px] table-fixed text-xs">
         <TableHeader><TableRow>
           <TableHead className="w-10"><Checkbox aria-label="勾选本页全部可选会话" checked={pageChecked} disabled={!pageSelectable.length} onCheckedChange={(value) => togglePage(value === true)} /></TableHead><TableHead className="w-24">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead className="w-72">当前问题</TableHead>
-          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-32">标注队列</TableHead><TableHead className="w-44">标签</TableHead><TableHead className="w-28">操作</TableHead>
+          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-32">标注状态</TableHead><TableHead className="w-44">标签</TableHead><TableHead className="w-28">操作</TableHead>
         </TableRow></TableHeader>
         <TableBody>
           {rows.map((record, index) => <TableRow key={record.id} data-state={selected.has(record.id) ? "selected" : undefined}>
-            <TableCell><Checkbox aria-label={`勾选第 ${(currentPage - 1) * 50 + index + 1} 行会话`} checked={canSelectForQueue(record) && selected.has(record.id)} disabled={!canSelectForQueue(record)} onCheckedChange={(value) => toggle(record.id, value === true)} /></TableCell>
+            <TableCell><Checkbox aria-label={`勾选第 ${pageStart + index + 1} 行会话`} checked={canAssignAnnotation(record) && selected.has(record.id)} disabled={!canAssignAnnotation(record)} onCheckedChange={(value) => toggle(record.id, value === true)} /></TableCell>
             <TableCell className="whitespace-nowrap font-mono text-muted-foreground">{record.date}</TableCell><TableCell>{record.scenario}</TableCell>
             <TableCell><span className="line-clamp-2 break-words font-medium" title={record.translatedQuestion || record.question}>{record.translatedQuestion || record.question}</span>{record.translatedQuestion && <span className="mt-1 line-clamp-1 text-[10px] text-muted-foreground">{record.question}</span>}</TableCell>
             <TableCell className="text-center font-mono font-medium">{record.machineTotal}</TableCell>
             <TableCell><Badge variant="secondary" className={`whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px] ${record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>{record.machineConclusion}</Badge></TableCell>
             <TableCell><Badge variant="outline" className={`min-w-14 justify-center whitespace-nowrap rounded-sm border-transparent px-1.5 py-0 text-[10px] ${annotationStatus(record) === "已标注" ? "bg-success/10 text-success" : annotationStatus(record) === "待标注" ? "bg-info/10 text-info" : "bg-muted text-muted-foreground"}`}>{annotationStatus(record)}</Badge></TableCell>
             <TableCell><div className="flex flex-wrap gap-1">{samplingLabels(record).length ? samplingLabels(record).map((label) => <Badge key={label} variant="outline" className="rounded-sm px-1.5 py-0 text-[10px]">{label}</Badge>) : <span className="text-muted-foreground">—</span>}</div></TableCell>
-            <TableCell><Button variant="ghost" size="sm" className="h-8 px-2 text-xs" aria-label={`查看第 ${(currentPage - 1) * 50 + index + 1} 行机评详情`} onClick={() => setDetailId(record.id)}>查看机评详情</Button></TableCell>
+            <TableCell><Button variant="ghost" size="sm" className="h-8 px-2 text-xs" aria-label={`查看第 ${pageStart + index + 1} 行机评详情`} onClick={() => setDetailId(record.id)}>查看机评详情</Button></TableCell>
           </TableRow>)}
           {!rows.length && <TableRow><TableCell colSpan={9} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}
         </TableBody>
       </Table>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">机器评分为百分制 · 每页 50 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">机器评分为百分制 · 每页 {MACHINE_PAGE_SIZE} 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
     </section>
     <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2"><ScenarioTable title="各场景机评结果" stats={stats.machineStats} /><ScenarioTable title="各场景人工评结果" stats={stats.scenarioStats} /><DimensionChart title="回答质量五维机评均分" data={stats.machineDimensions} machine /><DimensionChart title="回答质量五维人工评分" data={stats.answerDimensions} /></div>
+    <section ref={comparisonSection} className="scroll-mt-16 space-y-3" aria-labelledby="human-machine-relation">
+      <h3 id="human-machine-relation" className="text-sm font-semibold">人机关系</h3>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {stats.comparisons.map((group) => (
+          <div key={group.relation} className="rounded-md border border-border bg-card px-3 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <RelationBadge relation={group.relation} />
+              <span className="font-mono">{group.count} 条</span>
+            </div>
+            <p className="mt-1.5 text-muted-foreground">机评{group.machine} · 人工{group.human}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+    <SessionDetailDialog record={reviewed.find((record) => record.id === session) ?? null}
+      onOpenChange={(open) => { if (!open) void navigate({ search: (previous) => ({ ...previous, session: undefined }), replace: true, resetScroll: false }); }} />
     <SessionDetailDialog machineOnly record={records.find((record) => record.id === detailId) ?? null} onOpenChange={(open) => { if (!open) setDetailId(null); }} />
+    {assignment && <AssignQueueDialog picks={assignment} onClose={() => setAssignment(null)}
+      onAssigned={() => setSelected(new Set())} returnFocusTo={assignmentToolbar.current} />}
   </div>;
 }
