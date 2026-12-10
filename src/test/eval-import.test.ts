@@ -77,6 +77,24 @@ describe("真实待复核表结构", () => {
     expect(record?.machineFailReason).toBe("AI 专有理由");
     expect(record?.reviewDraft?.failReason).toBe("人工专有理由");
   });
+  it("低分的历史通过结论补正为不通过，案例库及导出结论同步", async () => {
+    const [record] = await parse({
+      ...row,
+      "回答-意图识别（30%；0—5分）": 2,
+      "回答-准确度（30%；0—5分）": 2,
+      "回答-易懂性（15%；0—5分）": 1,
+      "回答-问题后续逻辑（15%；0—5分）": 0,
+      "回答-与FOX平台关联度（10%；0—5分）": 1,
+      "人工评分结论（通过/不通过）": "通过",
+      人工选择数据集: "Goodcase",
+    });
+    if (!record) throw new Error("Missing imported record");
+    expect(record).toMatchObject({ humanTotal: 29, humanConclusion: "不通过", datasetSelections: ["Badcase"], reviewStatus: "已复核", machineConclusion: "通过" });
+    const workbook = createReviewWorkbook([record]);
+    const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const [restored] = await parseReviewFile({ arrayBuffer: async () => buffer } as File);
+    expect(restored).toMatchObject({ humanTotal: 29, humanConclusion: "不通过", datasetSelections: ["Badcase"], reviewStatus: "已复核", machineConclusion: "通过" });
+  });
   it("导出填写结果只更新人工栏且保留原始 AI 栏", async () => {
     const record = (await parse())[0];
     if (!record) throw new Error("Missing imported record");

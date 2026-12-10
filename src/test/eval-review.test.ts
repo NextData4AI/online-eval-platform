@@ -54,10 +54,25 @@ describe("人工填写提交", () => {
   it("结论不得空白", () => {
     expect(validateReview({ ...draft, conclusion: "" })).toBeDefined();
   });
+  it("低于 75 分只能判为不通过，75 分及以上只能判为通过", () => {
+    const low = { ...draft, scores: { ...draft.scores, intent: 4 } };
+    expect(validateReview(low)).toContain("低于 75 分");
+    expect(validateDraftScores(low)).toContain("低于 75 分");
+    expect(validateReview({ ...low, conclusion: "不通过", failReason: "证据不足" })).toBeUndefined();
+
+    const threshold = { ...draft, scores: { intent: 4, accuracy: 4, clarity: 3.5, followup: 3.5, foxRelevance: 3 } };
+    expect(calcWeightedScore(threshold.scores)).toBe(75);
+    expect(validateReview(threshold)).toBeUndefined();
+    expect(validateReview({ ...threshold, scoreScale: 4, scores: { intent: 3, accuracy: 3, clarity: 3, followup: 3, foxRelevance: 3 } })).toBeUndefined();
+    for (const passingDraft of [threshold, draft]) {
+      const invalid = { ...passingDraft, conclusion: "不通过" as const, failReason: "人工理由" };
+      expect(validateDraftScores(invalid)).toContain("结论须为通过");
+      expect(validateReview(invalid)).toContain("结论须为通过");
+    }
+  });
   it("不通过必须填写人工理由", () => {
-    expect(validateReview({ ...draft, conclusion: "不通过", failReason: " " })).toBeDefined();
-    expect(
-      validateReview({ ...draft, conclusion: "不通过", failReason: "未利用上下文" }),
-    ).toBeUndefined();
+    const failed = { ...draft, scores: { ...draft.scores, intent: 4 }, conclusion: "不通过" as const };
+    expect(validateReview({ ...failed, failReason: " " })).toContain("请填写不通过原因");
+    expect(validateReview({ ...failed, failReason: "未利用上下文" })).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx";
 import { calcWeightedScore, EXECUTION_META, type EvalRecord } from "./eval-types";
-import { completeScores, calcExecutionScore } from "./eval-review";
-import { datasetPlacement } from "./eval-dataset";
+import { applySavedReviewScoreRule, completeScores, calcExecutionScore } from "./eval-review";
+import { CALIBRATION_NOTE_HEADERS, datasetPlacement, recordCalibrationStatus, regressionWorkflow } from "./eval-dataset";
 
 const HEADERS = [
   "序号",
@@ -43,13 +43,16 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
   if (records.some((record) => record.translatedConversation) && !headers.includes("中文翻译对话记录"))
     headers.push("中文翻译对话记录");
   const hasExecution = records.some((record) => record.reviewDraft?.executionScores || record.humanExecutionScores);
+  if ((hasExecution || records.some((record) => (record.reviewDraft?.scoreScale ?? record.humanScoreScale) === 4)) && !headers.includes("人工评分满分"))
+    headers.push("人工评分满分");
   if (hasExecution) {
-    for (const header of ["人工评分满分", ...EXECUTION_META.map((dim) => `执行-${dim.label}`), "执行质量人工评分（100分）"])
+    for (const header of [...EXECUTION_META.map((dim) => `执行-${dim.label}`), "执行质量人工评分（100分）"])
       if (!headers.includes(header)) headers.push(header);
   }
-  for (const header of ["人工标注模式", "人机评测关系", "数据集去向", "人工选择数据集", "回归预期行为", "回归通过标准"])
+  for (const header of ["人工标注模式", "人机评测关系", "数据集去向", "人工选择数据集", "校准状态", ...Object.values(CALIBRATION_NOTE_HEADERS), "回归进度", "回归预期行为", "回归通过标准", "回归修复记录", "回归验证结论", "回归验证记录"])
     if (!headers.includes(header)) headers.push(header);
-  const rows = records.map((record) => {
+  const rows = records.map((savedRecord) => {
+    const record = applySavedReviewScoreRule(savedRecord);
     const scores = record.reviewDraft?.scores ?? record.humanScores ?? {};
     const scale = record.reviewDraft?.scoreScale ?? record.humanScoreScale ?? 5;
     const complete = completeScores(scores, scale);
@@ -105,8 +108,8 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
       else if (header === "不通过原因" || header === "不通过理由")
         row[header] = record.reviewDraft?.failReason ?? record.humanFailReason ?? "";
     }
+    if (headers.includes("人工评分满分")) row["人工评分满分"] = scale;
     if (hasExecution) {
-      row["人工评分满分"] = scale;
       for (const dim of EXECUTION_META) row[`执行-${dim.label}`] = executionScores[dim.key] ?? "";
       row["执行质量人工评分（100分）"] = calcExecutionScore(executionScores, scale) ?? "";
     }
@@ -117,8 +120,16 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
       ? [placement.pool ? `${placement.pool} 库` : "", placement.regression === "已入回归集" ? "回归 Dataset" : placement.regression === "待补充" ? "回归测试候选集" : "", placement.calibration ? "评测器校准集" : ""].filter(Boolean).join("、")
       : "";
     row["人工选择数据集"] = (record.datasetSelections ?? []).join("、");
+    row["校准状态"] = recordCalibrationStatus(record) ?? (placement?.calibration ? "待校准" : "");
+    row[CALIBRATION_NOTE_HEADERS.calibrationReason] = record.calibrationReason ?? "";
+    row[CALIBRATION_NOTE_HEADERS.calibrationCriteriaGap] = record.calibrationCriteriaGap ?? "";
+    row[CALIBRATION_NOTE_HEADERS.calibrationSuggestion] = record.calibrationSuggestion ?? "";
+    row["回归进度"] = regressionWorkflow(record)?.status ?? "";
     row["回归预期行为"] = record.expectedBehavior ?? "";
     row["回归通过标准"] = record.passCriteria ?? "";
+    row["回归修复记录"] = record.regressionRepair ?? "";
+    row["回归验证结论"] = record.regressionResult ?? "";
+    row["回归验证记录"] = record.regressionEvidence ?? "";
     if (record.translatedConversation) row["中文翻译对话记录"] = record.translatedConversation;
     return headers.map((header) => row[header] ?? "");
   });
@@ -146,7 +157,7 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
     });
   }
   sheet["!cols"] = headers.map((header) => ({
-    wch: /问题$|答案|上下文|思考|原因/.test(header) ? 48 : 20,
+    wch: /问题$|答案|上下文|思考|原因|评测标准遗漏|评测器优化建议/.test(header) ? 48 : 20,
   }));
   sheet["!autofilter"] = { ref: sheet["!ref"] ?? "A1" };
   const workbook = XLSX.utils.book_new();

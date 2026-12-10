@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DATASET_OPTIONS, canChooseDataset, datasetGuidance, datasetSelectionPatch, type DatasetSelection } from "@/lib/eval-dataset";
+import { DATASET_OPTIONS, canChooseDataset, datasetGuidance, datasetSelectionPatch, defaultDatasetSelections, type DatasetSelection } from "@/lib/eval-dataset";
 import { useEvalStore } from "@/lib/eval-store";
 import type { EvalRecord } from "@/lib/eval-types";
 
@@ -15,7 +15,7 @@ export function DatasetSelector({ record, onClose }: { record: EvalRecord; onClo
   const guidance = datasetGuidance(record);
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent className="sm:max-w-md">
-      <DialogHeader><DialogTitle>选择数据集</DialogTitle><DialogDescription>会话 #{record.seq} · 人工结论：{record.humanConclusion}</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>调整数据集去向</DialogTitle><DialogDescription>会话 #{record.seq} · 人工结论 {record.humanConclusion}</DialogDescription></DialogHeader>
       {guidance && <div className="space-y-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{guidance.relation}</Badge><span className="text-sm text-muted-foreground">人机结论{guidance.consistent ? "一致" : "不一致"}</span></div>
         <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-sm">
@@ -33,7 +33,11 @@ export function DatasetSelector({ record, onClose }: { record: EvalRecord; onClo
         </div>)}
       </div>
       {choices.includes("回归") && <p className="text-xs text-muted-foreground">{record.expectedBehavior?.trim() && record.passCriteria?.trim() ? "已补齐预期行为和通过标准" : "回归候选待补充：预期行为、通过标准"}</p>}
-      <DialogFooter><Button variant="outline" onClick={onClose}>暂不选择</Button><Button onClick={() => { updateRecord(record.id, datasetSelectionPatch(record, choices)); toast.success("数据集选择已保存"); onClose(); }}>保存选择</Button></DialogFooter>
+      <DialogFooter className="sm:flex-wrap">
+        <Button variant="ghost" onClick={() => setChoices(defaultDatasetSelections(record))}>应用流程默认去向</Button>
+        <Button variant="outline" onClick={onClose}>取消</Button>
+        <Button onClick={() => { updateRecord(record.id, datasetSelectionPatch(record, choices)); toast.success("数据集去向已保存"); onClose(); }}>保存选择</Button>
+      </DialogFooter>
     </DialogContent>
   </Dialog>;
 }

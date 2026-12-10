@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { parseReviewFile } from "@/lib/eval-import";
 import { useEvalStore } from "@/lib/eval-store";
 
 interface UploadReviewButtonProps {
@@ -27,6 +26,7 @@ export function UploadReviewButton({
 
     setImporting(true);
     try {
+      const { parseReviewFile } = await import("@/lib/eval-import");
       const parsed = await parseReviewFile(file, records.length + 1);
       importRecords(parsed);
       toast.success(`已导入 ${parsed.length} 条评测记录`);

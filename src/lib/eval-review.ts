@@ -1,4 +1,11 @@
-import { DIMENSION_META, EXECUTION_META, type ExecutionScores, type FiveDimScores, type ReviewDraft } from "./eval-types";
+import { calcWeightedScore, DIMENSION_META, EXECUTION_META, type EvalConclusion, type EvalRecord, type ExecutionScores, type FiveDimScores, type ReviewDraft } from "./eval-types";
+
+export const HUMAN_PASS_SCORE = 75;
+
+export function humanConclusionFromScore(total: number | undefined): EvalConclusion | undefined {
+  if (total === undefined || !Number.isFinite(total)) return undefined;
+  return total >= HUMAN_PASS_SCORE ? "通过" : "不通过";
+}
 
 export function initializeExecutionScores(saved: Partial<ExecutionScores> = {}): ExecutionScores {
   return {
@@ -30,6 +37,23 @@ export function completeScores(scores: Partial<FiveDimScores>, scale: 4 | 5 = 5)
   return { intent, accuracy, clarity, followup, foxRelevance };
 }
 
+export function applySavedReviewScoreRule(record: EvalRecord): EvalRecord {
+  if (record.reviewStatus !== "已复核" || record.humanConclusion !== "通过") return record;
+  const scale = record.humanScoreScale ?? 5;
+  const scores = record.humanScores && completeScores(record.humanScores, scale);
+  const total = record.humanTotal ?? (scores ? calcWeightedScore(scores, scale) : undefined);
+  if (humanConclusionFromScore(total) !== "不通过") return record;
+  const selections = record.datasetSelections;
+  return {
+    ...record,
+    humanConclusion: "不通过",
+    humanFailReason: record.humanFailReason?.trim() ? record.humanFailReason : `人工评分低于 ${HUMAN_PASS_SCORE} 分，按评分规则判定。`,
+    ...(selections?.includes("Goodcase") ? {
+      datasetSelections: [...new Set(selections.map((choice) => choice === "Goodcase" ? "Badcase" : choice))],
+    } : {}),
+  };
+}
+
 export function validateReview(draft: ReviewDraft): string | undefined {
   const invalid = validateDraftScores(draft);
   if (invalid) return invalid;
@@ -51,6 +75,13 @@ export function validateDraftScores(draft: ReviewDraft): string | undefined {
   if (draft.executionScores && Object.values(draft.executionScores).some((value) =>
     value !== "不适用" && value !== "待核验" && (!Number.isFinite(value) || value < 0 || value > scale)))
     return `执行质量分数须在 0—${scale} 分之间`;
+  const scores = completeScores(draft.scores, scale);
+  const expectedConclusion = scores && humanConclusionFromScore(calcWeightedScore(scores, scale));
+  if (expectedConclusion && draft.conclusion && draft.conclusion !== expectedConclusion) {
+    return expectedConclusion === "通过"
+      ? `人工评分达到 ${HUMAN_PASS_SCORE} 分，结论须为通过`
+      : `人工评分低于 ${HUMAN_PASS_SCORE} 分，结论须为不通过`;
+  }
   return undefined;
 }
 

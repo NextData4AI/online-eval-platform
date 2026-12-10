@@ -73,7 +73,6 @@ function OverviewPage() {
   const machinePassed = records.filter((record) => record.machineConclusion === "通过").length;
   const consistent = reviewed.filter((record) => record.humanConclusion === record.machineConclusion).length;
   const calibration = calibrationStats(records);
-  const dates = records.map((record) => record.date).filter(Boolean).sort();
   const visible = filterMachineOverview(records, query, scenario, conclusion).filter((record) => queueFilter === "全部" || annotationStatus(record) === queueFilter);
   const pageCount = Math.max(1, Math.ceil(visible.length / 50));
   const currentPage = Math.min(page, pageCount);
@@ -115,26 +114,9 @@ function OverviewPage() {
   ];
 
   return <div className="mx-auto max-w-[1440px] space-y-6">
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><p className="mb-1 font-mono text-[10px] text-muted-foreground">MAIMAI · ONLINE EVALUATION</p><h2 className="text-2xl font-semibold">线上问题评测运营总览</h2><p className="mt-1 text-xs text-muted-foreground">{records.length ? `对话日期 ${dates[0]} — ${dates.at(-1)} · 共 ${records.length} 条会话` : '暂无评测数据'}</p></div>
-    </div>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
       {kpis.map((kpi) => <div key={kpi.label} className="min-w-0 rounded-lg border border-border bg-card p-3.5"><p className="text-xs text-muted-foreground">{kpi.label}</p><p className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${kpi.tone}`}>{format(kpi.value)}<span className="ml-1 text-xs font-normal text-foreground">{kpi.unit}</span></p><p className="mt-2 text-[11px] text-muted-foreground">{kpi.detail}</p></div>)}
     </div>
-    <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2"><ScenarioTable title="各场景机评结果" stats={stats.machineStats} /><ScenarioTable title="各场景人工评结果" stats={stats.scenarioStats} /><DimensionChart title="回答质量五维机评均分" data={stats.machineDimensions} machine /><DimensionChart title="回答质量五维人工评分" data={stats.answerDimensions} /></div>
-    <section className="border-b border-border pb-5" aria-label="机评与人工结论对照">
-      <h3 className="mb-3 text-sm font-semibold">机评与人工结论对照</h3>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <p>以人工结论为基准</p>
-            <span className="font-mono">已标注 {stats.comparisonTotal} 条</span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {stats.comparisons.map((group) => <div key={group.name} className="min-w-0 rounded-md bg-muted/60 p-3">
-              <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">{group.relation}</span>{group.name}</p>
-              <p className={`mt-2 font-mono text-2xl font-semibold ${group.tone}`}>{group.count}<span className="ml-2 text-xs font-normal text-muted-foreground">{format(group.percent, "%")}</span></p>
-            </div>)}
-          </div>
-    </section>
     <section className="min-w-0" aria-label="全量机评明细">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold">全量机评明细</h3>
@@ -152,10 +134,10 @@ function OverviewPage() {
           <AutoSampleDialog records={records} onConfirm={addToQueue} />
         </div>
       </div>
-      <Table className="min-w-[1360px] table-fixed text-xs">
+      <Table className="min-w-[1120px] table-fixed text-xs">
         <TableHeader><TableRow>
           <TableHead className="w-10"><Checkbox aria-label="勾选本页全部可选会话" checked={pageChecked} disabled={!pageSelectable.length} onCheckedChange={(value) => togglePage(value === true)} /></TableHead><TableHead className="w-24">日期</TableHead><TableHead className="w-24">场景</TableHead><TableHead className="w-72">当前问题</TableHead>
-          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-56">机评理由</TableHead><TableHead className="w-32">标注队列</TableHead><TableHead className="w-44">标签</TableHead><TableHead className="w-28">操作</TableHead>
+          <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-32">标注队列</TableHead><TableHead className="w-44">标签</TableHead><TableHead className="w-28">操作</TableHead>
         </TableRow></TableHeader>
         <TableBody>
           {rows.map((record, index) => <TableRow key={record.id} data-state={selected.has(record.id) ? "selected" : undefined}>
@@ -164,16 +146,16 @@ function OverviewPage() {
             <TableCell><span className="line-clamp-2 break-words font-medium" title={record.translatedQuestion || record.question}>{record.translatedQuestion || record.question}</span>{record.translatedQuestion && <span className="mt-1 line-clamp-1 text-[10px] text-muted-foreground">{record.question}</span>}</TableCell>
             <TableCell className="text-center font-mono font-medium">{record.machineTotal}</TableCell>
             <TableCell><Badge variant="secondary" className={`whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px] ${record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>{record.machineConclusion}</Badge></TableCell>
-            <TableCell><span className="line-clamp-2 break-words text-muted-foreground" title={record.machineFailReason}>{record.machineConclusion === "不通过" ? record.machineFailReason || "—" : "—"}</span></TableCell>
             <TableCell><Badge variant="outline" className={`min-w-14 justify-center whitespace-nowrap rounded-sm border-transparent px-1.5 py-0 text-[10px] ${annotationStatus(record) === "已标注" ? "bg-success/10 text-success" : annotationStatus(record) === "待标注" ? "bg-info/10 text-info" : "bg-muted text-muted-foreground"}`}>{annotationStatus(record)}</Badge></TableCell>
             <TableCell><div className="flex flex-wrap gap-1">{samplingLabels(record).length ? samplingLabels(record).map((label) => <Badge key={label} variant="outline" className="rounded-sm px-1.5 py-0 text-[10px]">{label}</Badge>) : <span className="text-muted-foreground">—</span>}</div></TableCell>
             <TableCell><Button variant="ghost" size="sm" className="h-8 px-2 text-xs" aria-label={`查看第 ${(currentPage - 1) * 50 + index + 1} 行机评详情`} onClick={() => setDetailId(record.id)}>查看机评详情</Button></TableCell>
           </TableRow>)}
-          {!rows.length && <TableRow><TableCell colSpan={10} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}
+          {!rows.length && <TableRow><TableCell colSpan={9} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}
         </TableBody>
       </Table>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">机器评分为百分制 · 每页 50 条</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><span className="font-mono text-xs">{currentPage} / {pageCount}</span><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div></div>
     </section>
+    <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2"><ScenarioTable title="各场景机评结果" stats={stats.machineStats} /><ScenarioTable title="各场景人工评结果" stats={stats.scenarioStats} /><DimensionChart title="回答质量五维机评均分" data={stats.machineDimensions} machine /><DimensionChart title="回答质量五维人工评分" data={stats.answerDimensions} /></div>
     <SessionDetailDialog machineOnly record={records.find((record) => record.id === detailId) ?? null} onOpenChange={(open) => { if (!open) setDetailId(null); }} />
   </div>;
 }

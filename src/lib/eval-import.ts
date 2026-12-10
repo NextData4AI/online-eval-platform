@@ -9,8 +9,8 @@ import {
   type ScenarioType,
   type UserFeedback,
 } from "./eval-types";
-import { completeScores, calcExecutionScore } from "./eval-review";
-import { DATASET_OPTIONS } from "./eval-dataset";
+import { applySavedReviewScoreRule, completeScores, calcExecutionScore } from "./eval-review";
+import { CALIBRATION_NOTE_HEADERS, DATASET_OPTIONS, isCalibrationStatus } from "./eval-dataset";
 
 const VALID_SCENARIOS: ScenarioType[] = [
   "知识问答",
@@ -190,7 +190,14 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
     const datasetSelections = DATASET_OPTIONS.filter((option) => selectionsRaw.includes(option.key)).map((option) => option.key);
     const expectedBehavior = toStr(findCell(row, ["回归预期行为"]), "");
     const passCriteria = toStr(findCell(row, ["回归通过标准"]), "");
-    records.push({
+    const calibrationStatus = toStr(row["校准状态"], "");
+    const calibrationReason = toStr(findCell(row, [CALIBRATION_NOTE_HEADERS.calibrationReason, "疑似漏判原因", "疑似误判原因"]), "");
+    const calibrationCriteriaGap = toStr(findCell(row, [CALIBRATION_NOTE_HEADERS.calibrationCriteriaGap]), "");
+    const calibrationSuggestion = toStr(findCell(row, [CALIBRATION_NOTE_HEADERS.calibrationSuggestion]), "");
+    const regressionRepair = toStr(row["回归修复记录"], "");
+    const regressionResult = toStr(row["回归验证结论"], "");
+    const regressionEvidence = toStr(row["回归验证记录"], "");
+    records.push(applySavedReviewScoreRule({
       id: `REC-${batchPrefix}-${idx + 1}`,
       seq,
       date,
@@ -226,6 +233,12 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       ...(reviewed && (annotationModeRaw === "快速模式" || annotationModeRaw === "独立模式") ? { annotationMode: annotationModeRaw } : {}),
       ...(expectedBehavior ? { expectedBehavior } : {}),
       ...(passCriteria ? { passCriteria } : {}),
+      ...(reviewed && isCalibrationStatus(calibrationStatus) ? { calibrationStatus } : {}),
+      ...(calibrationReason ? { calibrationReason } : {}),
+      ...(calibrationCriteriaGap ? { calibrationCriteriaGap } : {}),
+      ...(calibrationSuggestion ? { calibrationSuggestion } : {}),
+      ...(reviewed && regressionRepair ? { regressionRepair } : {}),
+      ...(reviewed && regressionEvidence && (regressionResult === "通过" || regressionResult === "不通过") ? { regressionResult, regressionEvidence } : {}),
       ...(reviewed && complete && humanConclusion
         ? {
             humanScores: complete,
@@ -248,7 +261,7 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
               },
             }
           : {}),
-    });
+    }));
   });
 
   if (records.length === 0) {

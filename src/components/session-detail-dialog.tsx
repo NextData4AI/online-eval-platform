@@ -10,12 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { ModeBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
-import { datasetPlacement } from "@/lib/eval-dataset";
+import { CalibrationStatusBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
+import { CalibrationNotes } from "@/components/calibration-notes";
+import { datasetPlacement, recordCalibrationStatus } from "@/lib/eval-dataset";
 import { DatasetSelector } from "@/components/dataset-selector";
+import { RegressionSection } from "@/components/regression-section";
 import { isQueued } from "@/lib/eval-sampling";
 import { queuePatches } from "@/lib/eval-queue";
 import { ConversationTranscript } from "@/components/conversation-transcript";
@@ -34,7 +34,10 @@ type ConversationLanguage = "原文" | "中文";
 interface SessionDetailDialogProps {
   record: EvalRecord | null;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   machineOnly?: boolean;
+  focusRegression?: boolean;
+  focusCalibration?: boolean;
 }
 
 function ScoreBar({ value, scale, tone = "info" }: { value: number | undefined; scale: number; tone?: "info" | "success" }) {
@@ -97,39 +100,7 @@ function ExecutionScoreList({ scores, scale }: { scores: Partial<ExecutionScores
   );
 }
 
-function RegressionSection({ record }: { record: EvalRecord }) {
-  const { updateRecord } = useEvalStore();
-  const placement = datasetPlacement(record);
-  const [expected, setExpected] = useState(record.expectedBehavior ?? "");
-  const [criteria, setCriteria] = useState(record.passCriteria ?? "");
-  useEffect(() => {
-    setExpected(record.expectedBehavior ?? "");
-    setCriteria(record.passCriteria ?? "");
-  }, [record.id, record.expectedBehavior, record.passCriteria]);
-  if (!placement?.candidate) return null;
-  return (
-    <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-label="回归测试">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-semibold">回归测试候选集</h3>
-          <p className="mt-1 text-xs text-muted-foreground">补充预期行为和通过标准</p>
-        </div>
-      </div>
-      {placement.candidate && (
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-1.5"><Label htmlFor={`expected-${record.id}`} className="text-xs">预期行为</Label><Textarea id={`expected-${record.id}`} rows={3} className="text-xs" value={expected} onChange={(event) => setExpected(event.target.value)} placeholder="AI 助手在这个问题上应该怎么做" /></div>
-          <div className="space-y-1.5"><Label htmlFor={`criteria-${record.id}`} className="text-xs">通过标准</Label><Textarea id={`criteria-${record.id}`} rows={3} className="text-xs" value={criteria} onChange={(event) => setCriteria(event.target.value)} placeholder="满足哪些条件才算回归通过" /></div>
-          <div className="flex items-center justify-between gap-3 md:col-span-2">
-            <span className="text-xs text-muted-foreground">当前状态：{placement.regression === "已入回归集" ? "已进入回归 Dataset" : "待补充预期行为和通过标准"}</span>
-            <Button size="sm" onClick={() => { updateRecord(record.id, { expectedBehavior: expected.trim(), passCriteria: criteria.trim() }); toast.success(expected.trim() && criteria.trim() ? "已进入回归 Dataset" : "已保存，补齐两项后进入回归 Dataset"); }}>保存回归信息</Button>
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-export function SessionDetailDialog({ record, onOpenChange, machineOnly = false }: SessionDetailDialogProps) {
+export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, machineOnly = false, focusRegression = false, focusCalibration = false }: SessionDetailDialogProps) {
   const translate = useServerFn(translateConversation);
   const { records, updateRecord, patchRecords } = useEvalStore();
   const [language, setLanguage] = useState<ConversationLanguage>("原文");
@@ -147,6 +118,12 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
 
   const reviewed = !machineOnly && record.reviewStatus === "已复核";
   const placement = datasetPlacement(record);
+  const regression = reviewed && placement?.candidate ? <RegressionSection key={record.id} record={record} onSave={(patch) => updateRecord(record.id, patch)} /> : null;
+  const calibration = reviewed && placement?.calibration ? (
+    <CalibrationNotes key={record.id} record={record} relation={placement.relation} onSave={(notes) => {
+      updateRecord(record.id, (latest) => ({ ...notes, calibrationStatus: recordCalibrationStatus({ ...latest, ...notes }) ?? "待校准" }));
+    }} />
+  ) : null;
   const humanScale = record.humanScoreScale ?? 5;
   const hasTranslation = Boolean(record.translatedConversation || (record.translatedQuestion && record.translatedAnswer));
   const loading = translatingId === record.id;
@@ -201,17 +178,18 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl gap-0 overflow-y-auto rounded-xl p-0 sm:max-w-6xl" aria-label={`${machineOnly ? "机评" : "会话"} ${record.seq} 详情`}>
+      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl gap-0 overflow-y-auto rounded-xl p-0 sm:max-w-6xl" aria-label={`${machineOnly ? "机评" : "会话"} ${record.seq} 详情`} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader className="min-w-0 border-b border-border px-5 py-4 pr-12 sm:px-6">
           <DialogDescription className="font-mono text-[11px]">会话 #{record.seq} · {record.date} · {record.country}</DialogDescription>
           <DialogTitle className="mt-1 break-words text-left text-xl">{machineOnly ? `机评详情 · ${record.plantName || `会话 ${record.seq}`}` : record.plantName || `会话 ${record.seq}`}</DialogTitle>
           <div className="flex flex-wrap gap-2 pt-1">
             <Badge variant="secondary">{record.scenario}</Badge>
             <Badge variant="outline">用户反馈：{record.userFeedback}</Badge>
-            {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">标注模式 <ModeBadge mode={record.annotationMode} /></span>}
+            {reviewed && <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><span className="shrink-0">电站名称</span><Badge variant="outline" className="min-w-0 rounded-sm px-1.5 py-0 text-[10px]"><span className="break-words">{record.plantName?.trim() || "—"}</span></Badge></span>}
             {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">人机关系 <RelationBadge relation={placement?.relation} /></span>}
           </div>
-          {reviewed && <div className="flex flex-wrap items-center gap-3 pt-1"><PlacementChips record={record} /><Button size="sm" variant="outline" onClick={() => setChoosingDataset(true)}>选择数据集</Button></div>}
+          {reviewed && <div className="flex flex-wrap items-center gap-3 pt-1"><PlacementChips record={record} /><Button size="sm" onClick={() => setChoosingDataset(true)}>调整数据集</Button></div>}
+          {reviewed && placement?.calibration && <div className="flex items-center gap-2 pt-1 text-xs" aria-live="polite"><span>校准状态</span><CalibrationStatusBadge record={record} /></div>}
           {machineOnly && <div className="pt-2">
             <Button size="sm" disabled={isQueued(record)} onClick={() => {
               if (isQueued(record)) return;
@@ -224,6 +202,8 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
         </DialogHeader>
 
         <div className="min-w-0 space-y-5 p-4 sm:p-6">
+          {focusRegression && regression}
+          {focusCalibration && calibration}
           <div className={`grid min-w-0 grid-cols-1 items-start gap-4 ${machineOnly ? "" : "lg:grid-cols-2"}`}>
             {!machineOnly && <section className="rounded-xl border border-border bg-card p-4" aria-label="人工评分详情">
               <div className="flex items-start justify-between gap-3">
@@ -246,7 +226,8 @@ export function SessionDetailDialog({ record, onOpenChange, machineOnly = false 
             </section>
           </div>
 
-          {reviewed && <RegressionSection record={record} />}
+          {!focusRegression && regression}
+          {!focusCalibration && calibration}
 
           <section aria-label="对话记录详情">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

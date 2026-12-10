@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { EvalRecord } from "./eval-types";
 import { returnQueueToOverview } from "./eval-sampling";
 import { backfillConfirmedReviewers } from "./eval-operator";
+import { applySavedReviewScoreRule } from "./eval-review";
 
 const RECORDS_KEY = "maimai_eval_records_v2";
 const ISSUES_KEY = "maimai_eval_issues_v2";
@@ -60,7 +61,7 @@ export function useEvalStore() {
     }
 
     const sync = () => {
-      setRecords(loadFromStorage<EvalRecord[]>(RECORDS_KEY, []));
+      setRecords(loadFromStorage<EvalRecord[]>(RECORDS_KEY, []).map(applySavedReviewScoreRule));
       setHydrated(true);
     };
     sync();
@@ -78,9 +79,10 @@ export function useEvalStore() {
     notifyStoreUpdated();
   }, []);
 
-  const updateRecord = useCallback((id: string, patch: Partial<EvalRecord>) => {
+  const updateRecord = useCallback((id: string, changes: Partial<EvalRecord> | ((record: EvalRecord) => Partial<EvalRecord>)) => {
     const next = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []).map((record) => {
       if (record.id !== id) return record;
+      const patch = typeof changes === "function" ? changes(record) : changes;
       const updated = { ...record, ...patch };
       if (patch.reviewStatus === "已复核") delete updated.reviewDraft;
       if (patch.materialSufficient === true) delete updated.missingType;

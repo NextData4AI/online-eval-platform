@@ -18,6 +18,7 @@ export type AnnotationMode = "快速模式" | "独立模式";
 export type QueueSource = "手动添加" | "点踩" | "点赞" | "反馈" | "反馈/高风险" | "低分" | "高分" | "分层抽样";
 
 export type MachineRelation = "正确放行" | "正确识别" | "漏判" | "误判";
+export const MACHINE_RELATIONS: MachineRelation[] = ["正确放行", "正确识别", "漏判", "误判"];
 
 export interface FiveDimScores {
   intent: number; // 意图识别 30% (0-5)
@@ -127,8 +128,14 @@ export interface EvalRecord {
   regressionCandidate?: boolean;
   datasetSelections?: Array<"Goodcase" | "Badcase" | "回归" | "校准">;
   calibrationStatus?: "待校准" | "校准中" | "已校准";
+  calibrationReason?: string;
+  calibrationCriteriaGap?: string;
+  calibrationSuggestion?: string;
   expectedBehavior?: string;
   passCriteria?: string;
+  regressionRepair?: string;
+  regressionResult?: EvalConclusion | undefined;
+  regressionEvidence?: string | undefined;
   sourceRow?: Record<string, unknown>;
   materialSufficient?: boolean;
   missingType?: MissingContentType;
