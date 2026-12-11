@@ -22,7 +22,7 @@ import { AssignQueueDialog } from "@/components/assign-queue-dialog";
 import { useDemoSession } from "@/components/demo-session";
 import { ALL_QUESTION_DATES, QuestionDateRangePicker } from "@/components/question-date-range";
 import { SessionDetailDialog } from "@/components/session-detail-dialog";
-import { canAnnotateIndependently, datasetPlacement, machineRelation, recordRelation } from "@/lib/eval-dataset";
+import { canAnnotateIndependently, datasetPlacement, recordRelation } from "@/lib/eval-dataset";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,6 +86,7 @@ function formatCountryName(country: string) {
 
 function ReviewWorkbenchPage() {
   const translate = useServerFn(translateConversation);
+  const navigate = Route.useNavigate();
   const { operator } = useDemoSession();
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
@@ -108,7 +109,7 @@ function ReviewWorkbenchPage() {
   const [missingType, setMissingType] = useState<MissingContentType>("缺硬件资料/APP用户手册");
   const [failReason, setFailReason] = useState("");
   const [assignmentId, setAssignmentId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<{ recordId: string; section: "回归" | "校准"; trigger: HTMLButtonElement } | null>(null);
+  const [detail, setDetail] = useState<{ recordId: string; section: "回归" | "校准"; trigger?: HTMLButtonElement } | null>(null);
   const comparisonRef = useRef<HTMLElement>(null);
   const submittedId = useRef<string | null>(null);
   const queueItemTrigger = useRef<HTMLButtonElement>(null);
@@ -127,11 +128,19 @@ function ReviewWorkbenchPage() {
   const current = records.find((r) => r.id === selectedId) ?? filtered[0] ?? records[0];
 
   useEffect(() => {
-    if (current?.id === submittedId.current && current?.reviewStatus === "已复核") {
-      comparisonRef.current?.focus();
-      submittedId.current = null;
+    if (!current || current.id !== submittedId.current || current.reviewStatus !== "已复核") return;
+    submittedId.current = null;
+    const placement = datasetPlacement(current);
+    if (!placement) return;
+
+    toast.success(`已提交 · ${placement.relation}`);
+    if (placement.candidate || placement.calibration) {
+      // A missed issue needs both workflows. Open regression first.
+      setDetail({ recordId: current.id, section: placement.candidate ? "回归" : "校准" });
+      return;
     }
-  }, [current?.id, current?.reviewStatus]);
+    void navigate({ to: "/cases", search: { view: placement.pool, session: current.id } });
+  }, [current, navigate]);
 
   useLayoutEffect(() => {
     if (!current) return;
@@ -352,9 +361,7 @@ function ReviewWorkbenchPage() {
     if (!updateRecord(current.id, patch)) {
       submittedId.current = null;
       toast.error("会话归属已更新，请重新打开后再试");
-      return;
     }
-    toast.success(`已提交 · ${machineRelation(current.machineConclusion, conclusion)}`);
   }
 
 
@@ -596,7 +603,7 @@ function ReviewWorkbenchPage() {
                       />
                     </div>
 
-                    {canAnnotate && <p className="text-xs text-muted-foreground">提交后显示人机比对，系统按人机关系自动归集到对应的评测数据集。</p>}
+                    {canAnnotate && <p className="text-xs text-muted-foreground">提交后，系统按人机比对结果自动进入对应的后续流程。</p>}
                     <div className="grid grid-cols-2 gap-2">
                       <Button onClick={handleSaveDraft} variant="outline" size="sm">
                         <Save className="mr-1.5 h-3.5 w-3.5" />
@@ -623,9 +630,11 @@ function ReviewWorkbenchPage() {
               focusCalibration={detail.section === "校准"}
               onOpenChange={(open) => { if (!open) setDetail(null); }}
               onCloseAutoFocus={(event) => {
-                if (!detail.trigger.isConnected) return;
+                const trigger = detail.trigger?.isConnected ? detail.trigger : undefined;
+                const returnTarget = trigger ?? comparisonRef.current;
+                if (!returnTarget) return;
                 event.preventDefault();
-                detail.trigger.focus({ preventScroll: true });
+                returnTarget.focus({ preventScroll: Boolean(trigger) });
               }}
             />
           )}
