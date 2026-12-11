@@ -36,15 +36,15 @@ const DATASET_GROUPS: Array<{
     title: "质量改进",
     items: [
       { key: "回归", label: "回归测试候选集", hint: "补充用例、修复、离线验证" },
-      { key: "校准", label: "评测器校准集", hint: "优先处理漏判和误判" },
+      { key: "校准", label: "评测器校准集", hint: "漏判和误判" },
     ],
   },
   {
     id: "assistant-capability",
     title: "边界能力",
     items: [
-      { key: "Goodcase", label: "Goodcase 库", hint: "人工通过 · 按需回归" },
-      { key: "Badcase", label: "Badcase 库", hint: "人工不通过 · 优先回归" },
+      { key: "Goodcase", label: "Goodcase 库", hint: "人工通过" },
+      { key: "Badcase", label: "Badcase 库", hint: "人工不通过" },
     ],
   },
 ];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CALIBRATION_STATUSES, isCalibrationStatus, calibrationStats, canAnnotateIndependently, datasetGuidance, datasetSelectionPatch, datasetPlacement, defaultDatasetSelections, inDataset, machineRelation, pendingMode, recordCalibrationStatus, regressionCriteriaPatch, regressionRepairPatch, regressionVerificationPatch, regressionWorkflow, submittedReviewDatasets } from "@/lib/eval-dataset";
+import { CALIBRATION_STATUSES, DATASET_SELECTIONS, isCalibrationStatus, calibrationStats, canAnnotateIndependently, datasetPlacement, inDataset, machineRelation, pendingMode, recordCalibrationStatus, regressionCriteriaPatch, regressionRepairPatch, regressionVerificationPatch, regressionWorkflow } from "@/lib/eval-dataset";
 import type { EvalRecord } from "@/lib/eval-types";
 import * as XLSX from "xlsx";
 import { createReviewWorkbook } from "@/lib/eval-export";
@@ -37,32 +37,19 @@ describe("数据集流转", () => {
     expect(recordCalibrationStatus({ ...record, calibrationSuggestion: "优化建议" })).toBe("校准中");
     expect(recordCalibrationStatus({ ...record, calibrationReason: "漏判原因", calibrationSuggestion: "优化建议" })).toBe("已校准");
   });
-  it("正确放行建议Goodcase、回归按需、校准抽样，两个系统均无需优化", () => {
-    expect(datasetGuidance(done({ humanConclusion: "通过" }))).toEqual({ relation: "正确放行", consistent: true, pool: "Goodcase", regression: "按需加入", calibration: "抽样加入", assistantNeedsRepair: false, evaluatorNeedsOptimization: false });
-  });
-  it("正确识别建议Badcase、回归优先、校准抽样，仅AI助手需修复", () => {
-    expect(datasetGuidance(done({ machineConclusion: "不通过", humanConclusion: "不通过" }))).toEqual({ relation: "正确识别", consistent: true, pool: "Badcase", regression: "优先加入", calibration: "抽样加入", assistantNeedsRepair: true, evaluatorNeedsOptimization: false });
-  });
-  it("漏判建议Badcase、回归及校准优先，两个系统均需优化", () => {
-    expect(datasetGuidance(done({ humanConclusion: "不通过" }))).toEqual({ relation: "漏判", consistent: false, pool: "Badcase", regression: "优先加入", calibration: "优先加入", assistantNeedsRepair: true, evaluatorNeedsOptimization: true });
-  });
-  it("误判建议Goodcase、回归按需、校准优先，仅评测器需优化", () => {
-    expect(datasetGuidance(done({ machineConclusion: "不通过", humanConclusion: "通过" }))).toEqual({ relation: "误判", consistent: false, pool: "Goodcase", regression: "按需加入", calibration: "优先加入", assistantNeedsRepair: false, evaluatorNeedsOptimization: true });
-  });
-  it("归集建议不自动入库，未完成标注不产生建议", () => {
-    expect(datasetGuidance(base)).toBeUndefined();
-    const record = done({ humanConclusion: "不通过", annotationMode: "独立模式" });
-    datasetGuidance(record);
-    expect(record.datasetSelections).toBeUndefined();
-    for (const view of ["Goodcase", "Badcase", "回归", "校准"] as const) expect(inDataset(record, view)).toBe(false);
-  });
-  it("人工数据集选择经导出再导入后保留，未选择仍为空", async () => {
+  it("保留旧表归集字段，导出和重新导入的实际去向按人机关系计算", async () => {
     const record = done({ humanConclusion: "通过", annotationMode: "独立模式", humanScores: { intent: 4, accuracy: 4, clarity: 4, followup: 4, foxRelevance: 4 }, datasetSelections: ["Goodcase", "回归", "校准"] });
     const workbook = createReviewWorkbook([record, { ...record, id: "empty", datasetSelections: [] }]);
+    const sheet = workbook.Sheets[workbook.SheetNames[0]!]!;
+    const rows = XLSX.utils.sheet_to_json(sheet);
+    expect(rows).toMatchObject([{ 数据集去向: "Goodcase 库" }, { 数据集去向: "Goodcase 库" }]);
     const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
     const records = await parseReviewFile({ arrayBuffer: async () => buffer } as File);
     expect(records[0]?.datasetSelections).toEqual(["Goodcase", "回归", "校准"]);
     expect(records[1]?.datasetSelections).toEqual([]);
+    for (const imported of records) {
+      expect(DATASET_SELECTIONS.filter((view) => inDataset(imported, view))).toEqual(["Goodcase"]);
+    }
   });
   it("校准原因、标准遗漏和优化建议随评测表导出并可重新导入", async () => {
     const notes = {
@@ -89,54 +76,28 @@ describe("数据集流转", () => {
     expect(inDataset(done({ humanConclusion: "通过" }), "全部")).toBe(true);
     expect(inDataset({ ...base, inQueue: true }, "全部")).toBe(false);
   });
-  it("读取历史标注时保留原有归集选择", () => {
-    for (const record of [done({ humanConclusion: "通过", annotationMode: "独立模式" }), done({ humanConclusion: "不通过", regressionCandidate: true, expectedBehavior: "正确回答", passCriteria: "满足标准" })]) {
-      expect(inDataset(record, "全部")).toBe(true);
-      for (const view of ["Goodcase", "Badcase", "回归", "校准"] as const) expect(inDataset(record, view)).toBe(false);
+  it.each([
+    ["通过", "通过", ["Goodcase"]],
+    ["不通过", "不通过", ["Badcase", "回归"]],
+    ["通过", "不通过", ["Badcase", "回归", "校准"]],
+    ["不通过", "通过", ["Goodcase", "校准"]],
+  ] as const)("机评%s、人工%s的已标注问答始终按人机关系归集", (machineConclusion, humanConclusion, selections) => {
+    const record = done({ machineConclusion, humanConclusion, annotationMode: "独立模式" });
+    const historical = [
+      { ...record, datasetSelections: [] },
+      { ...record, datasetSelections: [...DATASET_SELECTIONS], regressionCandidate: true },
+    ];
+    for (const annotation of [record, ...historical]) {
+      expect(DATASET_SELECTIONS.filter((view) => inDataset(annotation, view))).toEqual(selections);
     }
   });
-  it.each([
-    ["通过", "通过", ["Goodcase"], undefined],
-    ["不通过", "不通过", ["Badcase", "回归"], undefined],
-    ["通过", "不通过", ["Badcase", "回归", "校准"], "待校准"],
-    ["不通过", "通过", ["Goodcase", "校准"], "待校准"],
-  ] as const)("新提交按机评%s、人工%s写入案例库和后续队列", (machineConclusion, humanConclusion, selections, calibrationStatus) => {
-    const patch = submittedReviewDatasets(done({ machineConclusion, humanConclusion, annotationMode: "独立模式" }));
-    expect(patch.datasetSelections).toEqual(selections);
-    expect(patch.calibrationStatus).toBe(calibrationStatus);
-  });
-  it("只归入人工选中的数据集，可多选且可移除", () => {
-    const record = done({ humanConclusion: "通过", annotationMode: "独立模式" });
-    const selected = { ...record, ...datasetSelectionPatch(record, ["Goodcase", "回归", "校准"]) };
-    expect(inDataset(selected, "Goodcase")).toBe(true);
-    expect(inDataset(selected, "回归")).toBe(true);
-    expect(inDataset(selected, "校准")).toBe(true);
-    expect(inDataset(selected, "Badcase")).toBe(false);
-    const removed = { ...selected, ...datasetSelectionPatch(selected, []) };
-    expect(datasetPlacement(removed)?.pool).toBeUndefined();
-    expect(inDataset(removed, "回归")).toBe(false);
-    expect(inDataset(removed, "校准")).toBe(false);
-  });
-  it("好坏案例遵守人工结论，人机一致的校准样本须为独立标注", () => {
-    const pass = done({ humanConclusion: "通过", annotationMode: "快速模式" });
-    expect(datasetSelectionPatch(pass, ["Goodcase", "Badcase", "校准"])).toEqual({ datasetSelections: ["Goodcase"], regressionCandidate: false });
-    const fail = done({ humanConclusion: "不通过", annotationMode: "独立模式" });
-    expect(datasetSelectionPatch(fail, ["Goodcase", "Badcase", "校准"])).toEqual({ datasetSelections: ["Badcase", "校准"], regressionCandidate: false });
-    expect(datasetSelectionPatch(base, ["回归"])).toEqual({ datasetSelections: [], regressionCandidate: false });
-  });
-  it.each([undefined, "快速模式"] as const)("历史误判可同时或分别归入 Goodcase 和校准集（模式 %s）", (annotationMode) => {
+  it.each([undefined, "快速模式"] as const)("历史误判也归入 Goodcase 和校准集（模式 %s）", (annotationMode) => {
     const record = done({ machineConclusion: "不通过", humanConclusion: "通过", ...(annotationMode ? { annotationMode } : {}) });
-    const choices = defaultDatasetSelections(record);
-    expect(choices).toEqual(["Goodcase", "校准"]);
-    const both = { ...record, ...datasetSelectionPatch(record, choices) };
-    expect(inDataset(both, "Goodcase")).toBe(true);
-    expect(inDataset(both, "校准")).toBe(true);
-    expect(datasetSelectionPatch(both, ["Goodcase"]).datasetSelections).toEqual(["Goodcase"]);
-    expect(datasetSelectionPatch(both, ["校准"]).datasetSelections).toEqual(["校准"]);
-    expect(calibrationStats([both]).total).toBe(0);
+    expect(DATASET_SELECTIONS.filter((view) => inDataset(record, view))).toEqual(["Goodcase", "校准"]);
+    expect(calibrationStats([record]).total).toBe(0);
   });
-  it("人工选择回归候选后补齐两项才进入回归 Dataset", () => {
-    const record = done({ humanConclusion: "不通过", datasetSelections: ["回归"] });
+  it("自动归集为回归候选后补齐两项才进入回归 Dataset", () => {
+    const record = done({ humanConclusion: "不通过" });
     expect(datasetPlacement(record)?.regression).toBe("待补充");
     expect(datasetPlacement({ ...record, expectedBehavior: "确认型号" })?.regression).toBe("待补充");
     expect(datasetPlacement({ ...record, expectedBehavior: "确认型号", passCriteria: "包含型号确认" })?.regression).toBe("已入回归集");
@@ -148,15 +109,15 @@ describe("数据集流转", () => {
 });
 
 describe("回归测试流程", () => {
-  const criteria = { expectedBehavior: "确认型号", passCriteria: "给出适用型号", datasetSelections: ["回归"] as const };
-  const candidate = (humanConclusion: "通过" | "不通过") => done({ ...criteria, datasetSelections: [...criteria.datasetSelections], humanConclusion });
+  const criteria = { expectedBehavior: "确认型号", passCriteria: "给出适用型号" };
+  const candidate = () => done({ ...criteria, humanConclusion: "不通过" });
 
   it("Badcase 先补齐用例并记录修复，再登记离线验证", () => {
-    const incomplete = { ...candidate("不通过"), passCriteria: "" };
+    const incomplete = { ...candidate(), passCriteria: "" };
     expect(regressionWorkflow(incomplete)?.status).toBe("待补充用例");
     expect(regressionRepairPatch(incomplete, "更新工具选择规则")).toBeUndefined();
-    const ready = candidate("不通过");
-    expect(regressionWorkflow(ready)).toMatchObject({ priority: "优先", status: "待修复" });
+    const ready = candidate();
+    expect(regressionWorkflow(ready)?.status).toBe("待修复");
     expect(regressionVerificationPatch(ready, "通过", "复跑成功")).toBeUndefined();
     const repaired = { ...ready, ...regressionRepairPatch(ready, "更新工具选择规则") };
     expect(regressionWorkflow(repaired)?.status).toBe("待离线验证");
@@ -165,10 +126,15 @@ describe("回归测试流程", () => {
     expect(regressionWorkflow({ ...verified, ...regressionRepairPatch(verified, "再更新规则") })?.status).toBe("待离线验证");
   });
 
-  it("Goodcase 可直接验证，修改用例会清除旧的验证结论", () => {
-    const ready = candidate("通过");
-    expect(regressionWorkflow(ready)).toMatchObject({ priority: "按需", status: "待离线验证" });
-    const verified = { ...ready, ...regressionVerificationPatch(ready, "不通过", "未确认型号") };
+  it("保留历史回归资料，Goodcase 不再进入回归流程", () => {
+    const record = done({ ...criteria, humanConclusion: "通过", datasetSelections: ["Goodcase", "回归"] });
+    expect(regressionWorkflow(record)).toBeUndefined();
+    expect(regressionVerificationPatch(record, "通过", "复跑成功")).toBeUndefined();
+  });
+
+  it("修改回归用例会清除旧的验证结论", () => {
+    const repaired = { ...candidate(), regressionRepair: "补充型号确认" };
+    const verified = { ...repaired, ...regressionVerificationPatch(repaired, "不通过", "未确认型号") };
     expect(regressionWorkflow(verified)?.status).toBe("验证未通过");
     expect(regressionCriteriaPatch(verified, " 确认型号 ", "给出适用型号")).toEqual({});
     expect(regressionWorkflow({ ...verified, ...regressionCriteriaPatch(verified, "确认设备", "使用指定型号") })?.status).toBe("待离线验证");
@@ -176,7 +142,7 @@ describe("回归测试流程", () => {
 
   it("导出再导入保留修复、回归验证和校准状态", async () => {
     const record = {
-      ...candidate("不通过"),
+      ...candidate(),
       annotationMode: "独立模式" as const,
       datasetSelections: ["Badcase", "回归", "校准"] as NonNullable<EvalRecord["datasetSelections"]>,
       humanScores: { intent: 3, accuracy: 3, clarity: 3, followup: 3, foxRelevance: 3 },

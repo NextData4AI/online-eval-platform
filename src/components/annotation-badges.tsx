@@ -18,11 +18,10 @@ export function PlacementChips({ record }: { record: EvalRecord }) {
   const placement = datasetPlacement(record);
   if (!placement) return null;
   const chips = [
-    placement.pool ? `${placement.pool} 库` : "",
+    `${placement.pool} 库`,
     placement.candidate ? "回归测试候选集" : "",
     placement.calibration ? "评测器校准集" : "",
   ].filter(Boolean);
-  if (!chips.length) return <span className="text-xs text-muted-foreground">尚未入库</span>;
   return (
     <div className="flex flex-wrap gap-1.5" aria-label="数据集去向">
       {chips.map((chip) => <Badge key={chip} variant="secondary" className="rounded-sm px-1.5 py-0.5 text-[10px] font-normal">{chip}</Badge>)}

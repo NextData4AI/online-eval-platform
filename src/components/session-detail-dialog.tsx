@@ -13,7 +13,6 @@ import {
 import { CalibrationStatusBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
 import { CalibrationNotes } from "@/components/calibration-notes";
 import { datasetPlacement, recordCalibrationStatus } from "@/lib/eval-dataset";
-import { DatasetSelector } from "@/components/dataset-selector";
 import { RegressionSection } from "@/components/regression-section";
 import { canAssignAnnotation } from "@/lib/eval-queue";
 import { assigneeName } from "@/lib/eval-operator";
@@ -108,14 +107,12 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
   const [language, setLanguage] = useState<ConversationLanguage>("原文");
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
-  const [choosingDataset, setChoosingDataset] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const detailTitle = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     setLanguage("原文");
     setTranslationError("");
-    setChoosingDataset(false);
     setAssigning(false);
   }, [record?.id]);
 
@@ -193,7 +190,7 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
             {reviewed && <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><span className="shrink-0">电站名称</span><Badge variant="outline" className="min-w-0 rounded-sm px-1.5 py-0 text-[10px]"><span className="break-words">{record.plantName?.trim() || "—"}</span></Badge></span>}
             {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">人机关系 <RelationBadge relation={placement?.relation} /></span>}
           </div>
-          {reviewed && <div className="flex flex-wrap items-center gap-3 pt-1"><PlacementChips record={record} /><Button size="sm" onClick={() => setChoosingDataset(true)}>调整数据集</Button></div>}
+          {reviewed && <div className="pt-1"><PlacementChips record={record} /></div>}
           {reviewed && placement?.calibration && <div className="flex items-center gap-2 pt-1 text-xs" aria-live="polite"><span>校准状态</span><CalibrationStatusBadge record={record} /></div>}
           {machineOnly && operator.role === "admin" && <div className="pt-2">
             {canAssignAnnotation(record) ? (
@@ -253,7 +250,6 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
           </section>
         </div>
       </DialogContent>
-      {reviewed && choosingDataset && <DatasetSelector key={record.id} record={record} onClose={() => setChoosingDataset(false)} />}
       {machineOnly && assigning && <AssignQueueDialog picks={[{ id: record.id, source: "手动添加", signals: [] }]}
         onClose={() => setAssigning(false)} returnFocusTo={detailTitle.current} />}
     </Dialog>

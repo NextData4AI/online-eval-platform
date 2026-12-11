@@ -117,7 +117,7 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
     row["人工标注模式"] = placement ? record.annotationMode ?? "" : "";
     row["人机评测关系"] = placement?.relation ?? "";
     row["数据集去向"] = placement
-      ? [placement.pool ? `${placement.pool} 库` : "", placement.regression === "已入回归集" ? "回归 Dataset" : placement.regression === "待补充" ? "回归测试候选集" : "", placement.calibration ? "评测器校准集" : ""].filter(Boolean).join("、")
+      ? [`${placement.pool} 库`, placement.regression === "已入回归集" ? "回归 Dataset" : placement.candidate ? "回归测试候选集" : "", placement.calibration ? "评测器校准集" : ""].filter(Boolean).join("、")
       : "";
     row["人工选择数据集"] = (record.datasetSelections ?? []).join("、");
     row["校准状态"] = recordCalibrationStatus(record) ?? (placement?.calibration ? "待校准" : "");

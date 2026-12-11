@@ -35,7 +35,7 @@ export function RegressionSection({ record, onSave }: {
   const criteriaPatch = regressionCriteriaPatch(record, expected, criteria);
   const hasCriteriaChanges = Object.keys(criteriaPatch).length > 0;
   const repairPatch = regressionRepairPatch(record, repair);
-  const hasRepairChanges = workflow.needsRepair && repair.trim() !== (record.regressionRepair ?? "").trim();
+  const hasRepairChanges = repair.trim() !== (record.regressionRepair ?? "").trim();
   const verificationPatch = result ? regressionVerificationPatch(record, result, evidence) : undefined;
 
   function save(patch: Partial<EvalRecord>, message: string) {
@@ -64,13 +64,11 @@ export function RegressionSection({ record, onSave }: {
         </div>
       </div>
 
-      {workflow.needsRepair && (
-        <fieldset disabled={workflow.status === "待补充用例" || hasCriteriaChanges} className="min-w-0 space-y-2.5 rounded-lg border border-border p-3 disabled:opacity-60">
-          <Label htmlFor="regression-repair" className="text-sm font-medium">问题修复</Label>
-          <Textarea id="regression-repair" rows={2} className="text-xs" value={repair} onChange={(event) => setRepair(event.target.value)} placeholder="记录已完成的修复，可附变更或工单链接" />
-          <Button size="sm" variant="outline" disabled={!hasRepairChanges || !repairPatch} onClick={() => { if (repairPatch) save(repairPatch, "修复记录已保存，可登记离线验证"); }}>保存修复记录</Button>
-        </fieldset>
-      )}
+      <fieldset disabled={workflow.status === "待补充用例" || hasCriteriaChanges} className="min-w-0 space-y-2.5 rounded-lg border border-border p-3 disabled:opacity-60">
+        <Label htmlFor="regression-repair" className="text-sm font-medium">问题修复</Label>
+        <Textarea id="regression-repair" rows={2} className="text-xs" value={repair} onChange={(event) => setRepair(event.target.value)} placeholder="记录已完成的修复，可附变更或工单链接" />
+        <Button size="sm" variant="outline" disabled={!hasRepairChanges || !repairPatch} onClick={() => { if (repairPatch) save(repairPatch, "修复记录已保存，可登记离线验证"); }}>保存修复记录</Button>
+      </fieldset>
 
       <fieldset disabled={!workflow.canVerify || hasCriteriaChanges || hasRepairChanges} className="min-w-0 space-y-2.5 rounded-lg border border-border p-3 disabled:opacity-60">
         <legend className="px-1 text-sm font-medium">离线回归验证</legend>

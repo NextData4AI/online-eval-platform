@@ -39,9 +39,6 @@ export function EvaluationResults({
   const scenarios = Array.from(new Set(records.map((record) => record.scenario)));
   const visible = filterOverview(records, query, scenario, "全部")
     .filter((record) => inDataset(record, view) && (!relation || datasetPlacement(record)?.relation === relation));
-  if (view === "回归") {
-    visible.sort((first, second) => Number(second.humanConclusion === "不通过") - Number(first.humanConclusion === "不通过"));
-  }
   const selectedRecord = records.find((record) => record.id === session && inDataset(record, "全部")) ?? null;
   const showRegressionStatus = view !== "校准";
   const showCalibrationStatus = view !== "回归";

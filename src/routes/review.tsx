@@ -19,11 +19,10 @@ import {
 import { PlacementChips, RelationBadge } from "@/components/annotation-badges";
 import { AnnotationStatusFilter, type AnnotationStatusFilterValue } from "@/components/annotation-status-filter";
 import { AssignQueueDialog } from "@/components/assign-queue-dialog";
-import { DatasetSelector } from "@/components/dataset-selector";
 import { useDemoSession } from "@/components/demo-session";
 import { ALL_QUESTION_DATES, QuestionDateRangePicker } from "@/components/question-date-range";
 import { SessionDetailDialog } from "@/components/session-detail-dialog";
-import { canAnnotateIndependently, datasetPlacement, machineRelation, recordRelation, submittedReviewDatasets } from "@/lib/eval-dataset";
+import { canAnnotateIndependently, datasetPlacement, machineRelation, recordRelation } from "@/lib/eval-dataset";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -108,7 +107,6 @@ function ReviewWorkbenchPage() {
   const [materialSufficient, setMaterialSufficient] = useState<boolean>(true);
   const [missingType, setMissingType] = useState<MissingContentType>("缺硬件资料/APP用户手册");
   const [failReason, setFailReason] = useState("");
-  const [chooseDatasetId, setChooseDatasetId] = useState<string | null>(null);
   const [assignmentId, setAssignmentId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ recordId: string; section: "回归" | "校准"; trigger: HTMLButtonElement } | null>(null);
   const comparisonRef = useRef<HTMLElement>(null);
@@ -351,7 +349,7 @@ function ReviewWorkbenchPage() {
       ...(materialSufficient ? {} : { missingType }),
     };
     submittedId.current = current.id;
-    if (!updateRecord(current.id, { ...patch, ...submittedReviewDatasets({ ...current, ...patch }) })) {
+    if (!updateRecord(current.id, patch)) {
       submittedId.current = null;
       toast.error("会话归属已更新，请重新打开后再试");
       return;
@@ -366,7 +364,6 @@ function ReviewWorkbenchPage() {
       <Dialog open={workbenchOpen} onOpenChange={(open) => {
         setWorkbenchOpen(open);
         if (!open) {
-          setChooseDatasetId(null);
           setDetail(null);
           setAssignmentId(null);
         }
@@ -497,7 +494,6 @@ function ReviewWorkbenchPage() {
                             <Button asChild size="sm" variant="outline" className={comparisonActionHover}><Link to="/cases" search={{ view: placement?.pool, session: current.id }}>查看数据集会话</Link></Button>
                           )}
                           {placement?.calibration && <Button size="sm" variant="outline" className={comparisonActionHover} aria-haspopup="dialog" onClick={(event) => setDetail({ recordId: current.id, section: "校准", trigger: event.currentTarget })}>评测器校准</Button>}
-                          <Button size="sm" variant="outline" className={comparisonActionHover} onClick={() => setChooseDatasetId(current.id)}>调整数据集</Button>
                         </div>
                       </section>
                     )}
@@ -600,7 +596,7 @@ function ReviewWorkbenchPage() {
                       />
                     </div>
 
-                    {canAnnotate && <p className="text-xs text-muted-foreground">提交后显示人机比对，并按人工结论归入案例库。独立标注发现的漏判和误判会进入评测器校准集。</p>}
+                    {canAnnotate && <p className="text-xs text-muted-foreground">提交后显示人机比对，系统按人机关系自动归集到对应的评测数据集。</p>}
                     <div className="grid grid-cols-2 gap-2">
                       <Button onClick={handleSaveDraft} variant="outline" size="sm">
                         <Save className="mr-1.5 h-3.5 w-3.5" />
@@ -618,7 +614,6 @@ function ReviewWorkbenchPage() {
               </Card>
             </div>
           </div>
-          {chooseDatasetId === current.id && <DatasetSelector key={current.id} record={current} onClose={() => setChooseDatasetId(null)} />}
           {assignmentId === current.id && <AssignQueueDialog picks={[{ id: current.id, source: "手动添加", signals: [] }]}
             onClose={() => setAssignmentId(null)} returnFocusTo={workbenchTitleRef.current} />}
           {detail && (

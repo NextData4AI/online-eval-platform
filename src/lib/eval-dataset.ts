@@ -1,6 +1,7 @@
 import type { AnnotationMode, EvalConclusion, EvalRecord, MachineRelation } from "./eval-types";
 
-export const DATASET_VIEWS = ["全部", "Goodcase", "Badcase", "回归", "校准"] as const;
+export const DATASET_SELECTIONS = ["Goodcase", "Badcase", "回归", "校准"] as const;
+export const DATASET_VIEWS = ["全部", ...DATASET_SELECTIONS] as const;
 export type DatasetView = (typeof DATASET_VIEWS)[number];
 export type DatasetSelection = Exclude<DatasetView, "全部">;
 export const CALIBRATION_STATUSES = ["待校准", "校准中", "已校准"] as const;
@@ -21,27 +22,12 @@ export function recordCalibrationStatus(record: EvalRecord): EvalRecord["calibra
   if (hasReason && hasSuggestion) return "已校准";
   return hasReason || hasSuggestion ? "校准中" : "待校准";
 }
-export const DATASET_OPTIONS: Array<{ key: DatasetSelection; label: string }> = [
-  { key: "Goodcase", label: "Goodcase 库" },
-  { key: "Badcase", label: "Badcase 库" },
-  { key: "回归", label: "回归测试候选集" },
-  { key: "校准", label: "评测器校准集" },
-];
-
-export function canChooseDataset(record: EvalRecord, choice: DatasetSelection): boolean {
-  const relation = recordRelation(record);
-  if (!relation) return false;
-  if (choice === "Goodcase") return record.humanConclusion === "通过";
-  if (choice === "Badcase") return record.humanConclusion === "不通过";
-  if (choice === "校准") return record.annotationMode === "独立模式" || relation === "漏判" || relation === "误判";
-  return true;
-}
-
-export function datasetSelectionPatch(record: EvalRecord, choices: DatasetSelection[]): Partial<EvalRecord> {
-  const datasetSelections = [...new Set(choices)].filter((choice) => canChooseDataset(record, choice));
-  return { datasetSelections, regressionCandidate: datasetSelections.includes("回归") };
-}
-export type RegressionStatus = "已入回归集" | "待补充" | "可选" | "已移出";
+const PLACEMENT_BY_RELATION = {
+  正确放行: { pool: "Goodcase", candidate: false, calibration: false },
+  正确识别: { pool: "Badcase", candidate: true, calibration: false },
+  漏判: { pool: "Badcase", candidate: true, calibration: true },
+  误判: { pool: "Goodcase", candidate: false, calibration: true },
+} as const;
 
 /** 以人工结论为基准，判断机评是否判断正确。 */
 export function machineRelation(machine: EvalConclusion, human: EvalConclusion): MachineRelation {
@@ -52,40 +38,6 @@ export function machineRelation(machine: EvalConclusion, human: EvalConclusion):
 export function recordRelation(record: EvalRecord): MachineRelation | undefined {
   if (record.reviewStatus !== "已复核" || !record.humanConclusion) return undefined;
   return machineRelation(record.machineConclusion, record.humanConclusion);
-}
-
-/** Guidance never selects a dataset: only an explicit saved selection creates membership. */
-export function datasetGuidance(record: EvalRecord) {
-  const relation = recordRelation(record);
-  if (!relation) return undefined;
-  const assistantNeedsRepair = record.humanConclusion === "不通过";
-  const evaluatorNeedsOptimization = relation === "漏判" || relation === "误判";
-  return {
-    relation,
-    consistent: !evaluatorNeedsOptimization,
-    pool: assistantNeedsRepair ? ("Badcase" as const) : ("Goodcase" as const),
-    regression: assistantNeedsRepair ? ("优先加入" as const) : ("按需加入" as const),
-    calibration: evaluatorNeedsOptimization ? ("优先加入" as const) : ("抽样加入" as const),
-    assistantNeedsRepair,
-    evaluatorNeedsOptimization,
-  };
-}
-
-export function defaultDatasetSelections(record: EvalRecord): DatasetSelection[] {
-  const guidance = datasetGuidance(record);
-  if (!guidance) return [];
-  const choices: DatasetSelection[] = [guidance.pool];
-  if (guidance.assistantNeedsRepair) choices.push("回归");
-  if (guidance.evaluatorNeedsOptimization) choices.push("校准");
-  return choices;
-}
-
-export function submittedReviewDatasets(record: EvalRecord): Partial<EvalRecord> {
-  const choices = defaultDatasetSelections(record);
-  return {
-    ...datasetSelectionPatch(record, choices),
-    ...(choices.includes("校准") ? { calibrationStatus: "待校准" } : {}),
-  };
 }
 
 /** 提交前已看过机评的会话只能按快速模式标注。 */
@@ -100,33 +52,21 @@ export function canAnnotateIndependently(record: EvalRecord): boolean {
 
 export function datasetPlacement(record: EvalRecord) {
   const relation = recordRelation(record);
-  if (!relation || !record.humanConclusion) return undefined;
-  const bad = record.humanConclusion === "不通过";
-  const selected = (record.datasetSelections ?? []).filter((choice) => canChooseDataset(record, choice));
-  const candidate = selected.includes("回归");
-  const ready = candidate && Boolean(record.expectedBehavior?.trim()) && Boolean(record.passCriteria?.trim());
-  const regression: RegressionStatus = ready ? "已入回归集" : candidate ? "待补充" : bad ? "已移出" : "可选";
-  return {
-    relation,
-    pool: selected.includes(bad ? "Badcase" : "Goodcase") ? (bad ? ("Badcase" as const) : ("Goodcase" as const)) : undefined,
-    candidate,
-    regression,
-    calibration: selected.includes("校准"),
-  };
+  if (!relation) return undefined;
+  const placement = PLACEMENT_BY_RELATION[relation];
+  const hasCriteria = Boolean(record.expectedBehavior?.trim() && record.passCriteria?.trim());
+  const regression = placement.candidate ? (hasCriteria ? "已入回归集" : "待补充") : undefined;
+  return { relation, ...placement, regression };
 }
 
 export function regressionWorkflow(record: EvalRecord) {
   const placement = datasetPlacement(record);
   if (!placement?.candidate) return undefined;
-  const needsRepair = record.humanConclusion === "不通过";
-  const ready = placement.regression === "已入回归集";
-  const canVerify = ready && (!needsRepair || Boolean(record.regressionRepair?.trim()));
-  const priority = needsRepair ? "优先" : "按需";
-  if (!ready) return { priority, needsRepair, canVerify, status: "待补充用例" };
-  if (!canVerify) return { priority, needsRepair, canVerify, status: "待修复" };
+  if (placement.regression !== "已入回归集") return { canVerify: false, status: "待补充用例" };
+  if (!record.regressionRepair?.trim()) return { canVerify: false, status: "待修复" };
   const status = record.regressionResult === "通过" ? "验证通过"
     : record.regressionResult === "不通过" ? "验证未通过" : "待离线验证";
-  return { priority, needsRepair, canVerify, status };
+  return { canVerify: true, status };
 }
 
 export function regressionCriteriaPatch(record: EvalRecord, expected: string, criteria: string): Partial<EvalRecord> {
@@ -138,7 +78,7 @@ export function regressionCriteriaPatch(record: EvalRecord, expected: string, cr
 
 export function regressionRepairPatch(record: EvalRecord, repair: string): Partial<EvalRecord> | undefined {
   const regressionRepair = repair.trim();
-  if (!regressionRepair || record.humanConclusion !== "不通过" || datasetPlacement(record)?.regression !== "已入回归集") return undefined;
+  if (!regressionRepair || datasetPlacement(record)?.regression !== "已入回归集") return undefined;
   if (regressionRepair === record.regressionRepair?.trim()) return {};
   return { regressionRepair, regressionResult: undefined, regressionEvidence: undefined };
 }

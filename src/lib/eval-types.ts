@@ -126,6 +126,7 @@ export interface EvalRecord {
   queueSignals?: string[];
   // 回归测试候选集
   regressionCandidate?: boolean;
+  // Legacy spreadsheet metadata. Current dataset membership is derived from the saved conclusions.
   datasetSelections?: Array<"Goodcase" | "Badcase" | "回归" | "校准">;
   calibrationStatus?: "待校准" | "校准中" | "已校准";
   calibrationReason?: string;

@@ -10,7 +10,7 @@ import {
   type UserFeedback,
 } from "./eval-types";
 import { applySavedReviewScoreRule, completeScores, calcExecutionScore } from "./eval-review";
-import { CALIBRATION_NOTE_HEADERS, DATASET_OPTIONS, isCalibrationStatus } from "./eval-dataset";
+import { CALIBRATION_NOTE_HEADERS, DATASET_SELECTIONS, isCalibrationStatus } from "./eval-dataset";
 
 const VALID_SCENARIOS: ScenarioType[] = [
   "知识问答",
@@ -187,7 +187,7 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
 
     const annotationModeRaw = toStr(findCell(row, ["人工标注模式"]), "");
     const selectionsRaw = toStr(findCell(row, ["人工选择数据集"]), "").split("、");
-    const datasetSelections = DATASET_OPTIONS.filter((option) => selectionsRaw.includes(option.key)).map((option) => option.key);
+    const datasetSelections = DATASET_SELECTIONS.filter((selection) => selectionsRaw.includes(selection));
     const expectedBehavior = toStr(findCell(row, ["回归预期行为"]), "");
     const passCriteria = toStr(findCell(row, ["回归通过标准"]), "");
     const calibrationStatus = toStr(row["校准状态"], "");
