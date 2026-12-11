@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx";
 import { calcWeightedScore, EXECUTION_META, type EvalRecord } from "./eval-types";
 import { applySavedReviewScoreRule, completeScores, calcExecutionScore } from "./eval-review";
-import { CALIBRATION_NOTE_HEADERS, datasetPlacement, recordCalibrationStatus, regressionWorkflow } from "./eval-dataset";
+import { CALIBRATION_NOTE_HEADERS, datasetPlacement, recordCalibrationStatus, recordStandardAnswer, regressionWorkflow, STANDARD_ANSWER_HEADER } from "./eval-dataset";
 
 const HEADERS = [
   "序号",
@@ -49,7 +49,7 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
     for (const header of [...EXECUTION_META.map((dim) => `执行-${dim.label}`), "执行质量人工评分（100分）"])
       if (!headers.includes(header)) headers.push(header);
   }
-  for (const header of ["人工标注模式", "人机评测关系", "数据集去向", "人工选择数据集", "校准状态", ...Object.values(CALIBRATION_NOTE_HEADERS), "回归进度", "回归预期行为", "回归通过标准", "回归修复记录", "回归验证结论", "回归验证记录"])
+  for (const header of ["人工标注模式", "人机评测关系", "数据集去向", "人工选择数据集", "校准状态", ...Object.values(CALIBRATION_NOTE_HEADERS), "回归进度", STANDARD_ANSWER_HEADER, "回归预期行为", "回归通过标准", "回归修复记录", "回归验证结论", "回归验证记录"])
     if (!headers.includes(header)) headers.push(header);
   const rows = records.map((savedRecord) => {
     const record = applySavedReviewScoreRule(savedRecord);
@@ -125,6 +125,7 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
     row[CALIBRATION_NOTE_HEADERS.calibrationCriteriaGap] = record.calibrationCriteriaGap ?? "";
     row[CALIBRATION_NOTE_HEADERS.calibrationSuggestion] = record.calibrationSuggestion ?? "";
     row["回归进度"] = regressionWorkflow(record)?.status ?? "";
+    row[STANDARD_ANSWER_HEADER] = recordStandardAnswer(record);
     row["回归预期行为"] = record.expectedBehavior ?? "";
     row["回归通过标准"] = record.passCriteria ?? "";
     row["回归修复记录"] = record.regressionRepair ?? "";

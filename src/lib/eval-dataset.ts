@@ -1,10 +1,20 @@
-import { DIMENSION_META, type AnnotationMode, type EvalConclusion, type EvalRecord, type MachineRelation } from "./eval-types";
+import { DIMENSION_META, type AnnotationMode, type EvalConclusion, type EvalRecord, type FiveDimScores, type MachineRelation } from "./eval-types";
 
 export const DATASET_SELECTIONS = ["Goodcase", "Badcase", "回归", "校准"] as const;
 export const DATASET_VIEWS = ["全部", ...DATASET_SELECTIONS] as const;
 export type DatasetView = (typeof DATASET_VIEWS)[number];
 export type DatasetSelection = Exclude<DatasetView, "全部">;
+export const DATASET_LABELS: Record<DatasetSelection, string> = {
+  回归: "AI助手校准集",
+  校准: "评测器校准集",
+  Goodcase: "人工通过案例集",
+  Badcase: "人工不通过案例集",
+};
 export const CALIBRATION_STATUSES = ["待校准", "校准中", "已校准"] as const;
+const CALIBRATION_SCORE_GAP = 2;
+export const REGRESSION_STATUSES = ["待补充标准答案", "待离线验证", "验证通过", "验证未通过"] as const;
+export type RegressionStatus = (typeof REGRESSION_STATUSES)[number];
+export const STANDARD_ANSWER_HEADER = "标准答案";
 export const CALIBRATION_NOTE_HEADERS = {
   calibrationReason: "疑似漏判或误判原因",
   calibrationCriteriaGap: "评测标准遗漏",
@@ -16,13 +26,10 @@ export function isCalibrationStatus(value: string): value is NonNullable<EvalRec
 
 export function recordCalibrationStatus(record: EvalRecord): EvalRecord["calibrationStatus"] {
   const { calibrationReason, calibrationSuggestion, calibrationStatus } = record;
-  if (calibrationReason === undefined && calibrationSuggestion === undefined) return calibrationStatus;
-  const hasReason = Boolean(calibrationReason?.trim());
-  const hasSuggestion = Boolean(calibrationSuggestion?.trim());
-  if (hasReason && hasSuggestion) return "已校准";
-  return hasReason || hasSuggestion ? "校准中" : "待校准";
+  if (calibrationReason !== undefined) return calibrationReason.trim() ? "已校准" : "待校准";
+  if (calibrationSuggestion === undefined || calibrationStatus === "待校准") return calibrationStatus;
+  return calibrationSuggestion.trim() ? "校准中" : "待校准";
 }
-const CALIBRATION_SCORE_GAP = 2;
 const PLACEMENT_BY_RELATION = {
   正确放行: { pool: "Goodcase", candidate: false, calibration: false },
   正确识别: { pool: "Badcase", candidate: true, calibration: false },
@@ -51,49 +58,48 @@ export function canAnnotateIndependently(record: EvalRecord): boolean {
   return record.reviewStatus !== "已复核" && !record.machineRevealed;
 }
 
+export function recordStandardAnswer(record: EvalRecord) {
+  return (record.standardAnswer ?? record.expectedBehavior ?? "").trim();
+}
+
+export function answerScoreDifference(record: EvalRecord, dimension: keyof FiveDimScores): number | undefined {
+  const machine = record.machineScores[dimension];
+  const human = record.humanScores?.[dimension];
+  if (!Number.isFinite(machine) || human === undefined || !Number.isFinite(human)) return undefined;
+  return machine - human * (5 / (record.humanScoreScale ?? 5));
+}
+
 export function datasetPlacement(record: EvalRecord) {
   const relation = recordRelation(record);
   if (!relation) return undefined;
   const placement = PLACEMENT_BY_RELATION[relation];
   const calibration = placement.calibration || DIMENSION_META.some(({ key }) => {
-    const machine = record.machineScores[key];
-    const human = record.humanScores?.[key];
-    if (!Number.isFinite(machine) || human === undefined || !Number.isFinite(human)) return false;
-    const normalizedHuman = human * (5 / (record.humanScoreScale ?? 5));
-    return Math.abs(machine - normalizedHuman) >= CALIBRATION_SCORE_GAP;
+    const difference = answerScoreDifference(record, key);
+    return difference !== undefined && Math.abs(difference) >= CALIBRATION_SCORE_GAP;
   });
-  const hasCriteria = Boolean(record.expectedBehavior?.trim() && record.passCriteria?.trim());
-  const regression = placement.candidate ? (hasCriteria ? "已入回归集" : "待补充") : undefined;
+  const regression = placement.candidate ? (recordStandardAnswer(record) ? "已入回归集" : "待补充") : undefined;
   return { relation, ...placement, calibration, regression };
 }
 
-export function regressionWorkflow(record: EvalRecord) {
+export function regressionWorkflow(record: EvalRecord): { canVerify: boolean; status: RegressionStatus } | undefined {
   const placement = datasetPlacement(record);
   if (!placement?.candidate) return undefined;
-  if (placement.regression !== "已入回归集") return { canVerify: false, status: "待补充用例" };
-  if (!record.regressionRepair?.trim()) return { canVerify: false, status: "待修复" };
+  if (placement.regression !== "已入回归集") return { canVerify: false, status: "待补充标准答案" };
   const status = record.regressionResult === "通过" ? "验证通过"
     : record.regressionResult === "不通过" ? "验证未通过" : "待离线验证";
   return { canVerify: true, status };
 }
 
-export function regressionCriteriaPatch(record: EvalRecord, expected: string, criteria: string): Partial<EvalRecord> {
-  const expectedBehavior = expected.trim();
-  const passCriteria = criteria.trim();
-  if (expectedBehavior === (record.expectedBehavior ?? "").trim() && passCriteria === (record.passCriteria ?? "").trim()) return {};
-  return { expectedBehavior, passCriteria, regressionResult: undefined, regressionEvidence: undefined };
-}
-
-export function regressionRepairPatch(record: EvalRecord, repair: string): Partial<EvalRecord> | undefined {
-  const regressionRepair = repair.trim();
-  if (!regressionRepair || datasetPlacement(record)?.regression !== "已入回归集") return undefined;
-  if (regressionRepair === record.regressionRepair?.trim()) return {};
-  return { regressionRepair, regressionResult: undefined, regressionEvidence: undefined };
+export function regressionStandardAnswerPatch(record: EvalRecord, answer: string): Partial<EvalRecord> | undefined {
+  const standardAnswer = answer.trim();
+  if (!standardAnswer || standardAnswer === recordStandardAnswer(record) || !datasetPlacement(record)?.candidate) return undefined;
+  return { standardAnswer, regressionResult: undefined, regressionEvidence: undefined };
 }
 
 export function regressionVerificationPatch(record: EvalRecord, result: EvalConclusion, evidence: string): Partial<EvalRecord> | undefined {
   const regressionEvidence = evidence.trim();
   if (!regressionEvidence || !regressionWorkflow(record)?.canVerify) return undefined;
+  if (result === record.regressionResult && regressionEvidence === record.regressionEvidence?.trim()) return undefined;
   return { regressionResult: result, regressionEvidence };
 }
 

@@ -106,6 +106,7 @@ export interface EvalRecord {
   machineFailReason: string;
   // 人工独立评测
   reviewStatus: "待复核" | "已复核";
+  resultUpdatedAt?: string;
   humanScores?: FiveDimScores;
   humanTotal?: number;
   humanConclusion?: EvalConclusion;
@@ -132,6 +133,7 @@ export interface EvalRecord {
   calibrationReason?: string;
   calibrationCriteriaGap?: string;
   calibrationSuggestion?: string;
+  standardAnswer?: string;
   expectedBehavior?: string;
   passCriteria?: string;
   regressionRepair?: string;

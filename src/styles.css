@@ -11,6 +11,16 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@utility control-disabled {
+  &:disabled:not([aria-pressed="true"]) {
+    border-color: var(--color-input);
+    background-color: var(--color-muted);
+    color: var(--color-muted-foreground);
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+}
+
 /*
  * Design system definition.
  *
@@ -174,6 +184,98 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+[data-eval-tone] {
+  --eval-status-fill: oklch(0.949 0.01 254);
+  --eval-status-ink: oklch(0.42 0.028 254);
+}
+
+[data-eval-tone="success"] {
+  --eval-status-fill: oklch(0.946 0.043 157);
+  --eval-status-ink: oklch(0.39 0.094 156);
+}
+
+[data-eval-tone="danger"] {
+  --eval-status-fill: oklch(0.947 0.031 15);
+  --eval-status-ink: oklch(0.46 0.164 17);
+}
+
+[data-eval-tone="warning"] {
+  --eval-status-fill: oklch(0.951 0.054 84);
+  --eval-status-ink: oklch(0.43 0.093 61);
+}
+
+[data-eval-tone="info"] {
+  --eval-status-fill: oklch(0.945 0.036 240);
+  --eval-status-ink: oklch(0.42 0.101 245);
+}
+
+[data-eval-tone="violet"] {
+  --eval-status-fill: oklch(0.946 0.035 299);
+  --eval-status-ink: oklch(0.435 0.123 299);
+}
+
+.dark [data-eval-tone] {
+  --eval-status-fill: oklch(0.31 0.025 254);
+  --eval-status-ink: oklch(0.88 0.019 254);
+}
+
+.dark [data-eval-tone="success"] {
+  --eval-status-fill: oklch(0.32 0.064 157);
+  --eval-status-ink: oklch(0.88 0.089 157);
+}
+
+.dark [data-eval-tone="danger"] {
+  --eval-status-fill: oklch(0.34 0.078 15);
+  --eval-status-ink: oklch(0.88 0.067 17);
+}
+
+.dark [data-eval-tone="warning"] {
+  --eval-status-fill: oklch(0.35 0.067 72);
+  --eval-status-ink: oklch(0.89 0.094 84);
+}
+
+.dark [data-eval-tone="info"] {
+  --eval-status-fill: oklch(0.33 0.065 240);
+  --eval-status-ink: oklch(0.87 0.073 240);
+}
+
+.dark [data-eval-tone="violet"] {
+  --eval-status-fill: oklch(0.33 0.072 299);
+  --eval-status-ink: oklch(0.88 0.072 299);
+}
+
+.eval-status {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid color-mix(in oklch, var(--eval-status-fill), var(--eval-status-ink) 12%);
+  border-radius: 0.375rem;
+  padding: 0.0625rem 0.4375rem;
+  background: var(--eval-status-fill);
+  color: var(--eval-status-ink);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1rem;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+button.eval-status {
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+
+button.eval-status:is(:hover, :focus-visible),
+.eval-choice[aria-pressed="true"] {
+  border-color: color-mix(in oklch, var(--eval-status-fill), var(--eval-status-ink) 38%);
+  background: color-mix(in oklch, var(--eval-status-fill), var(--eval-status-ink) 7%);
+  color: var(--eval-status-ink);
+}
+
+button.eval-status:focus-visible {
+  outline: 2px solid var(--eval-status-ink);
+  outline-offset: 2px;
 }
 
 .admin-shell {

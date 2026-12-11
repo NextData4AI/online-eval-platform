@@ -5,12 +5,11 @@ import { AnnotationStatusFilter, type AnnotationStatusFilterValue } from "@/comp
 import { Checkbox } from "@/components/ui/checkbox";
 import { AutoSampleDialog } from "@/components/auto-sample-dialog";
 import { AssignQueueDialog } from "@/components/assign-queue-dialog";
-import { RelationBadge } from "@/components/annotation-badges";
+import { AnnotationStatusBadge, ConclusionBadge, RelationBadge, SamplingBadge } from "@/components/annotation-badges";
 import { annotationStatus, isQueued, samplingLabels } from "@/lib/eval-sampling";
 import { SessionDetailDialog } from "@/components/session-detail-dialog";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -118,18 +117,36 @@ function OverviewPage() {
     for (const record of pageSelectable) { if (on) next.add(record.id); else next.delete(record.id); }
     setSelected(next);
   }
-  const kpis = [
-    { label: "机评数量", value: stats.machineCount, unit: "条", detail: "全量机评会话", tone: "text-foreground" },
-    { label: "人工通过率", value: reviewed.length ? Math.round(humanPassed / reviewed.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${humanPassed} / 不通过 ${reviewed.length - humanPassed}`, tone: "text-info" },
-    { label: "人工均分", value: mean(reviewed.map((record) => record.humanTotal)), unit: "分", detail: "满分 100 · 已标注", tone: "text-foreground" },
-    { label: "机评通过率", value: records.length ? Math.round(machinePassed / records.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${machinePassed} / 共 ${records.length} 条`, tone: "text-foreground" },
-    { label: "机评均分", value: mean(records.map((record) => record.machineTotal)), unit: "分", detail: "满分 100 · 全部会话", tone: "text-foreground" },
-    { label: "评测器准确率", value: calibration.accuracy, unit: "%", detail: `独立模式 ${calibration.total} 条 · 全部一致率 ${reviewed.length ? Math.round(consistent / reviewed.length * 1000) / 10 : "—"}%`, tone: "text-success" },
+  const metricGroups = [
+    { label: "机评数量与评测器准确率", metrics: [
+      { label: "机评数量", value: stats.machineCount, unit: "条", detail: "全量机评会话" },
+      { label: "评测器准确率", value: calibration.accuracy, unit: "%", detail: `独立模式 ${calibration.total} 条 · 全部一致率 ${reviewed.length ? Math.round(consistent / reviewed.length * 1000) / 10 : "—"}%` },
+    ] },
+    { label: "通过率", metrics: [
+      { label: "人工通过率", value: reviewed.length ? Math.round(humanPassed / reviewed.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${humanPassed} / 不通过 ${reviewed.length - humanPassed}` },
+      { label: "机评通过率", value: records.length ? Math.round(machinePassed / records.length * 1000) / 10 : undefined, unit: "%", detail: `通过 ${machinePassed} / 共 ${records.length} 条` },
+    ] },
+    { label: "均分", metrics: [
+      { label: "人工均分", value: mean(reviewed.map((record) => record.humanTotal)), unit: "分", detail: "满分 100 · 已标注" },
+      { label: "机评均分", value: mean(records.map((record) => record.machineTotal)), unit: "分", detail: "满分 100 · 全部会话" },
+    ] },
   ];
 
   return <div className="mx-auto max-w-[1440px] space-y-6">
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-      {kpis.map((kpi) => <div key={kpi.label} className="min-w-0 rounded-lg border border-border bg-card p-3.5"><p className="text-xs text-muted-foreground">{kpi.label}</p><p className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${kpi.tone}`}>{format(kpi.value)}<span className="ml-1 text-xs font-normal text-foreground">{kpi.unit}</span></p><p className="mt-2 text-[11px] text-muted-foreground">{kpi.detail}</p></div>)}
+    <div className="grid gap-3 lg:grid-cols-3">
+      {metricGroups.map((group) => (
+        <div key={group.label} role="group" aria-label={group.label} className="grid min-w-0 grid-cols-2 gap-3">
+          {group.metrics.map((metric) => (
+            <div key={metric.label} className="min-w-0 rounded-lg border border-border bg-card p-3.5">
+              <p className="text-xs text-muted-foreground">{metric.label}</p>
+              <p className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${metric.unit === "%" ? "text-info" : "text-foreground"}`}>
+                {format(metric.value)}<span className="ml-1 text-xs font-normal">{metric.unit}</span>
+              </p>
+              <p className="mt-2 text-[11px] text-muted-foreground">{metric.detail}</p>
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
     <section className="min-w-0" aria-label="全量机评明细">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -154,14 +171,14 @@ function OverviewPage() {
           <TableHead className="w-20 text-center">机器评分</TableHead><TableHead className="w-24">机评结论</TableHead><TableHead className="w-32">标注状态</TableHead><TableHead className="w-44">标签</TableHead><TableHead className="w-28">操作</TableHead>
         </TableRow></TableHeader>
         <TableBody>
-          {rows.map((record, index) => <TableRow key={record.id} data-state={selected.has(record.id) ? "selected" : undefined}>
+          {rows.map((record, index) => <TableRow key={record.id} className="hover:bg-primary/5 data-[state=selected]:bg-primary/10" data-state={selected.has(record.id) ? "selected" : undefined}>
             <TableCell><Checkbox aria-label={`勾选第 ${pageStart + index + 1} 行会话`} checked={canAssignAnnotation(record) && selected.has(record.id)} disabled={!canAssignAnnotation(record)} onCheckedChange={(value) => toggle(record.id, value === true)} /></TableCell>
             <TableCell className="whitespace-nowrap font-mono text-muted-foreground">{record.date}</TableCell><TableCell>{record.scenario}</TableCell>
             <TableCell><span className="line-clamp-2 break-words font-medium" title={record.translatedQuestion || record.question}>{record.translatedQuestion || record.question}</span>{record.translatedQuestion && <span className="mt-1 line-clamp-1 text-[10px] text-muted-foreground">{record.question}</span>}</TableCell>
             <TableCell className="text-center font-mono font-medium">{record.machineTotal}</TableCell>
-            <TableCell><Badge variant="secondary" className={`whitespace-nowrap rounded-sm px-1.5 py-0 text-[10px] ${record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>{record.machineConclusion}</Badge></TableCell>
-            <TableCell><Badge variant="outline" className={`min-w-14 justify-center whitespace-nowrap rounded-sm border-transparent px-1.5 py-0 text-[10px] ${annotationStatus(record) === "已标注" ? "bg-success/10 text-success" : annotationStatus(record) === "待标注" ? "bg-info/10 text-info" : "bg-muted text-muted-foreground"}`}>{annotationStatus(record)}</Badge></TableCell>
-            <TableCell><div className="flex flex-wrap gap-1">{samplingLabels(record).length ? samplingLabels(record).map((label) => <Badge key={label} variant="outline" className="rounded-sm px-1.5 py-0 text-[10px]">{label}</Badge>) : <span className="text-muted-foreground">—</span>}</div></TableCell>
+            <TableCell><ConclusionBadge conclusion={record.machineConclusion} /></TableCell>
+            <TableCell><AnnotationStatusBadge record={record} /></TableCell>
+            <TableCell><div className="flex flex-wrap gap-1">{samplingLabels(record).length ? samplingLabels(record).map((label) => <SamplingBadge key={label} label={label} />) : <span className="text-muted-foreground">—</span>}</div></TableCell>
             <TableCell><Button variant="ghost" size="sm" className="h-8 px-2 text-xs" aria-label={`查看第 ${pageStart + index + 1} 行机评详情`} onClick={() => setDetailId(record.id)}>查看机评详情</Button></TableCell>
           </TableRow>)}
           {!rows.length && <TableRow><TableCell colSpan={9} className="h-32 text-center text-muted-foreground">{records.length ? "没有匹配的机评记录" : "暂无机评记录"}</TableCell></TableRow>}

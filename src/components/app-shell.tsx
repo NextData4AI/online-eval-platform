@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useRouterState } from "@tanstack/react-router";
 import { Activity, BookOpen, ChevronDown, ChevronRight, ClipboardCheck, Database, FileText, FlaskConical, Globe, LayoutDashboard, Settings, SlidersHorizontal, Wrench, Bell } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { DemoSessionProvider, useDemoSession } from "@/components/demo-session";
 import { DEMO_OPERATORS } from "@/lib/eval-operator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -76,9 +75,13 @@ function AdminWorkspace({ children }: { children: ReactNode }) {
           <nav aria-label="当前位置" className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><span>观测与运维</span><ChevronRight className="size-3" /><span>评测运营中心</span><ChevronRight className="size-3" /><span className="text-foreground">{currentTitle}</span></nav>
           <h1 className="mb-3 flex items-center gap-2 text-xl font-semibold"><FlaskConical className="size-5 text-primary" />评测运营中心</h1>
           <nav aria-label="评测运营页面" className="flex gap-4 overflow-x-auto md:gap-7">
-            {NAV_ITEMS.filter((item) => isAdmin || item.url !== "/").map((item) => <Button key={item.url} asChild variant="ghost" className={`h-11 shrink-0 rounded-none border-b-2 px-0 text-sm hover:bg-transparent ${currentPath === item.url ? "border-primary text-primary hover:text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-              <Link to={item.url} aria-current={currentPath === item.url ? "page" : undefined} onClick={() => setOpenMobile(false)}><item.icon className="size-4" />{item.title}</Link>
-            </Button>)}
+            {NAV_ITEMS.filter((item) => isAdmin || item.url !== "/").map((item) => (
+              <Link key={item.url} to={item.url} activeOptions={{ exact: true }} aria-current={currentPath === item.url ? "page" : undefined}
+                className="inline-flex h-11 shrink-0 items-center gap-2 border-b border-transparent text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:text-primary focus-visible:underline focus-visible:underline-offset-4 focus-visible:outline-none aria-[current=page]:border-primary aria-[current=page]:text-primary"
+                onClick={() => setOpenMobile(false)}>
+                <item.icon className="size-4" />{item.title}
+              </Link>
+            ))}
           </nav>
         </section>
         <main key={operator.id} className="min-w-0 flex-1 p-4 md:p-6">

@@ -10,9 +10,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { CalibrationStatusBadge, PlacementChips, RelationBadge } from "@/components/annotation-badges";
+import { CalibrationStatusBadge, ConclusionBadge, PlacementChips, RegressionStatusBadge, RelationBadge, StatusBadge } from "@/components/annotation-badges";
 import { CalibrationNotes } from "@/components/calibration-notes";
-import { datasetPlacement, recordCalibrationStatus } from "@/lib/eval-dataset";
+import { answerScoreDifference, datasetPlacement, recordCalibrationStatus, regressionWorkflow } from "@/lib/eval-dataset";
 import { RegressionSection } from "@/components/regression-section";
 import { canAssignAnnotation } from "@/lib/eval-queue";
 import { assigneeName } from "@/lib/eval-operator";
@@ -52,22 +52,18 @@ function AnswerScores({
   scores,
   scale,
   comparison,
-  comparisonScale = 5,
   tone,
 }: {
   scores: Partial<FiveDimScores> | undefined;
   scale: 4 | 5;
-  comparison?: FiveDimScores;
-  comparisonScale?: 4 | 5;
+  comparison?: EvalRecord;
   tone: "info" | "success";
 }) {
   return (
     <div className="space-y-2.5">
       {DIMENSION_META.map((dimension) => {
         const score = scores?.[dimension.key];
-        const normalized = typeof score === "number" ? (score / scale) * 5 : undefined;
-        const comparisonScore = comparison?.[dimension.key];
-        const difference = normalized !== undefined && typeof comparisonScore === "number" ? normalized - (comparisonScore / comparisonScale) * 5 : undefined;
+        const difference = comparison && answerScoreDifference(comparison, dimension.key);
         return (
           <div key={dimension.key} className="flex items-center gap-3 text-xs">
             <span className="w-28 shrink-0 text-muted-foreground">{dimension.label} {dimension.weightLabel}</span>
@@ -119,11 +115,13 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
 
   const reviewed = !machineOnly && record.reviewStatus === "已复核";
   const placement = datasetPlacement(record);
-  const regression = reviewed && placement?.candidate ? <RegressionSection key={`regression-${record.id}`} record={record} onSave={(patch) => updateRecord(record.id, patch)} /> : null;
+  const assistantStatus = reviewed ? regressionWorkflow(record)?.status : undefined;
+  const regression = assistantStatus ? <RegressionSection key={`regression-${record.id}`} record={record} onSave={(update) => updateRecord(record.id, update)} /> : null;
   const calibration = reviewed && placement?.calibration ? (
-    <CalibrationNotes key={`calibration-${record.id}`} record={record} relation={placement.relation} onSave={(notes) => {
-      updateRecord(record.id, (latest) => ({ ...notes, calibrationStatus: recordCalibrationStatus({ ...latest, ...notes }) ?? "待校准" }));
-    }} />
+    <CalibrationNotes key={`calibration-${record.id}`} record={record} onSave={(calibrationReason) => updateRecord(record.id, (latest) => {
+      if (!datasetPlacement(latest)?.calibration) return undefined;
+      return { calibrationReason, calibrationStatus: recordCalibrationStatus({ ...latest, calibrationReason }) ?? "待校准" };
+    })} />
   ) : null;
   const humanScale = record.humanScoreScale ?? 5;
   const hasTranslation = Boolean(record.translatedConversation || (record.translatedQuestion && record.translatedAnswer));
@@ -190,7 +188,12 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
             {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">人机关系 <RelationBadge relation={placement?.relation} /></span>}
           </div>
           {reviewed && <div className="pt-1"><PlacementChips record={record} /></div>}
-          {reviewed && placement?.calibration && <div className="flex items-center gap-2 pt-1 text-xs" aria-live="polite"><span>校准状态</span><CalibrationStatusBadge record={record} /></div>}
+          {reviewed && (assistantStatus || placement?.calibration) && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs" aria-live="polite">
+              {assistantStatus && <div className="flex items-center gap-2"><span>AI助手处理状态</span><RegressionStatusBadge status={assistantStatus} /></div>}
+              {placement?.calibration && <div className="flex items-center gap-2"><span>评测器校准状态</span><CalibrationStatusBadge record={record} /></div>}
+            </div>
+          )}
           {machineOnly && operator.role === "admin" && <div className="pt-2">
             {canAssignAnnotation(record) ? (
               <Button size="sm" aria-haspopup="dialog" onClick={() => setAssigning(true)}>
@@ -206,7 +209,7 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
             {!machineOnly && <section className="rounded-xl border border-border bg-card p-4" aria-label="人工评分详情">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="text-xs text-muted-foreground">人工评分</p><p className="mt-1 font-mono text-3xl font-semibold">{reviewed ? record.humanTotal ?? "—" : "—"}</p></div>
-                <Badge variant="secondary" className={reviewed ? record.humanConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive" : "text-muted-foreground"}>{reviewed ? record.humanConclusion ?? "未填写" : "待标注"}</Badge>
+                {reviewed ? <ConclusionBadge conclusion={record.humanConclusion} /> : <StatusBadge label="待标注" tone="info" />}
               </div>
               <div className="mt-4"><AnswerScores scores={record.humanScores} scale={humanScale} tone="success" /></div>
               {record.humanExecutionScores && <ExecutionScoreList scores={record.humanExecutionScores} scale={humanScale} />}
@@ -216,10 +219,10 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
             <section className="min-w-0 rounded-xl border border-border bg-card p-4" aria-label="机评评分详情">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="text-xs text-muted-foreground">机评评分</p><p className="mt-1 font-mono text-3xl font-semibold">{record.machineTotal}</p></div>
-                <Badge variant="secondary" className={record.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{record.machineConclusion}</Badge>
+                <ConclusionBadge conclusion={record.machineConclusion} />
               </div>
               {!machineOnly && <p className="mt-2 text-xs text-muted-foreground">{reviewed && record.humanTotal !== undefined ? `与人工差值 ${(record.machineTotal - record.humanTotal).toFixed(1)} · 结论${record.machineConclusion === record.humanConclusion ? "一致" : "分歧"}` : "等待人工标注后比较"}</p>}
-              <div className="mt-4"><AnswerScores scores={record.machineScores} scale={5} tone="info" {...(reviewed && record.humanScores ? { comparison: record.humanScores, comparisonScale: humanScale } : {})} /></div>
+              <div className="mt-4"><AnswerScores scores={record.machineScores} scale={5} tone="info" {...(reviewed && record.humanScores ? { comparison: record } : {})} /></div>
               <p className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评不通过理由：</span>{record.machineFailReason || "评测表未填写"}</p>
             </section>
           </div>

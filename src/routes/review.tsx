@@ -16,7 +16,7 @@ import {
   ArrowRight,
   Search,
 } from "lucide-react";
-import { PlacementChips, RelationBadge } from "@/components/annotation-badges";
+import { AnnotationStatusBadge, ConclusionBadge, PlacementChips, RelationBadge, StatusBadge } from "@/components/annotation-badges";
 import { AnnotationStatusFilter, type AnnotationStatusFilterValue } from "@/components/annotation-status-filter";
 import { AssignQueueDialog } from "@/components/assign-queue-dialog";
 import { useDemoSession } from "@/components/demo-session";
@@ -135,7 +135,7 @@ function ReviewWorkbenchPage() {
 
     toast.success(`已提交 · ${placement.relation}`);
     if (placement.candidate || placement.calibration) {
-      // A missed issue needs both workflows. Open regression first.
+      // Keep the assistant workflow first when the record needs both.
       setDetail({ recordId: current.id, section: placement.candidate ? "回归" : "校准" });
       return;
     }
@@ -212,7 +212,7 @@ function ReviewWorkbenchPage() {
                     queueItemTrigger.current = event.currentTarget;
                     setWorkbenchOpen(true);
                   }}
-                  className="w-full p-3 text-left transition-colors hover:bg-muted/50"
+                  className="w-full p-3 text-left transition-colors hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[11px] text-muted-foreground">
@@ -222,12 +222,7 @@ function ReviewWorkbenchPage() {
                       <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
                         {item.country}
                       </Badge>
-                      <Badge
-                        variant={item.reviewStatus === "已复核" ? "default" : "secondary"}
-                        className="px-1.5 py-0 text-[10px]"
-                      >
-                        {item.reviewStatus === "已复核" ? "已标注" : "待标注"}
-                      </Badge>
+                      <AnnotationStatusBadge record={item} />
                     </div>
                   </div>
                   <p className="mt-1.5 line-clamp-2 text-xs font-medium text-foreground">
@@ -481,7 +476,7 @@ function ReviewWorkbenchPage() {
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                     <span>回答质量 · 执行质量</span>
-                    <span>{current.reviewDraft ? "已保存草稿" : isReviewed ? "已标注" : "待填写"}</span>
+                    <StatusBadge label={current.reviewDraft ? "已保存草稿" : isReviewed ? "已标注" : "待填写"} tone={current.reviewDraft ? "warning" : isReviewed ? "success" : "info"} />
                   </div>
                 </CardHeader>
                 <ScrollArea className="min-h-0 flex-1 p-4">
@@ -496,7 +491,7 @@ function ReviewWorkbenchPage() {
                         <PlacementChips record={current} />
                         <div className="flex flex-wrap gap-2">
                           {placement?.candidate ? (
-                            <Button size="sm" variant="outline" className={comparisonActionHover} aria-haspopup="dialog" onClick={(event) => setDetail({ recordId: current.id, section: "回归", trigger: event.currentTarget })}>问题修复</Button>
+                            <Button size="sm" variant="outline" className={comparisonActionHover} aria-haspopup="dialog" onClick={(event) => setDetail({ recordId: current.id, section: "回归", trigger: event.currentTarget })}>AI助手处理</Button>
                           ) : relation !== "误判" && (
                             <Button asChild size="sm" variant="outline" className={comparisonActionHover}><Link to="/cases" search={{ view: placement?.pool, session: current.id }}>查看数据集会话</Link></Button>
                           )}
@@ -509,7 +504,7 @@ function ReviewWorkbenchPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 text-xs">
                             <span className="font-semibold">机器评测</span>
-                            <Badge variant="secondary" className={current.machineConclusion === "通过" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>{current.machineConclusion}</Badge>
+                            <ConclusionBadge conclusion={current.machineConclusion} />
                             <span className="font-mono text-muted-foreground">{current.machineTotal} / 100</span>
                           </div>
                         </div>
@@ -520,7 +515,7 @@ function ReviewWorkbenchPage() {
                       </section>
                     )}
                     {!canAnnotate && <p className="text-xs text-muted-foreground">{isReviewed ? "已提交的标注仅供查看。" : !ownsAnnotation(current, operator) ? `已分配给 ${assigneeName(current.assignedOperatorId)} 填写。` : "此会话此前已看过机评，本期暂不支持继续标注，原有草稿已保留。"}</p>}
-                    <fieldset disabled={!canAnnotate} className="min-w-0 space-y-4 disabled:opacity-70">
+                    <fieldset disabled={!canAnnotate} className="min-w-0 space-y-4">
                     <ReviewScoreFields title="回答质量" dimensions={DIMENSION_META} scores={scores} scale={scoreScale} total={liveTotal}
                       onChange={(key, value) => setScores((previous) => {
                         const next = { ...previous };
@@ -551,13 +546,8 @@ function ReviewWorkbenchPage() {
                               aria-pressed={conclusion === c}
                               disabled={scoreConclusion !== undefined && c !== scoreConclusion}
                               onClick={scoreConclusion ? undefined : () => setConclusion(c)}
-                              className={`h-8 px-1 text-xs font-medium ${
-                                conclusion === c
-                                  ? c === "通过"
-                                    ? "border-success bg-success text-success-foreground"
-                                    : "border-destructive bg-destructive text-destructive-foreground"
-                                  : "border-border bg-card text-foreground hover:bg-muted"
-                              }`}
+                              data-eval-tone={c === "通过" ? "success" : "danger"}
+                              className="eval-choice h-8 px-1 text-xs font-medium"
                             >
                               {c}
                             </Button>
@@ -575,7 +565,7 @@ function ReviewWorkbenchPage() {
                           value={missingType}
                           onValueChange={(v) => setMissingType(v as MissingContentType)}
                         >
-                          <SelectTrigger className="h-8 bg-card text-xs">
+                          <SelectTrigger className="h-8 text-xs">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>

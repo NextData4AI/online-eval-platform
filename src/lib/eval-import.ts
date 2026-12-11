@@ -10,7 +10,7 @@ import {
   type UserFeedback,
 } from "./eval-types";
 import { applySavedReviewScoreRule, completeScores, calcExecutionScore } from "./eval-review";
-import { CALIBRATION_NOTE_HEADERS, DATASET_SELECTIONS, isCalibrationStatus } from "./eval-dataset";
+import { CALIBRATION_NOTE_HEADERS, DATASET_SELECTIONS, isCalibrationStatus, STANDARD_ANSWER_HEADER } from "./eval-dataset";
 
 const VALID_SCENARIOS: ScenarioType[] = [
   "知识问答",
@@ -106,7 +106,7 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
   const records: EvalRecord[] = [];
 
   rows.forEach((row, idx) => {
-    const originalRow = Object.fromEntries(Object.entries(row).filter(([key]) => !/中文|翻译|译文/.test(key)));
+    const originalRow = Object.fromEntries(Object.entries(row).filter(([key]) => !/中文|翻译|译文/.test(key) && key.replace(/\s+/g, "") !== STANDARD_ANSWER_HEADER));
     const originalConversation = toStr(findCell(originalRow, ["原文对话记录", "原文对话", "对话记录", "会话记录"]), "");
     const question = toStr(findCell(originalRow, ["问题", "用户提问"]), originalConversation);
     if (!question) return;
@@ -188,6 +188,7 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
     const annotationModeRaw = toStr(findCell(row, ["人工标注模式"]), "");
     const selectionsRaw = toStr(findCell(row, ["人工选择数据集"]), "").split("、");
     const datasetSelections = DATASET_SELECTIONS.filter((selection) => selectionsRaw.includes(selection));
+    const standardAnswer = toStr(findCell(row, [STANDARD_ANSWER_HEADER]), "");
     const expectedBehavior = toStr(findCell(row, ["回归预期行为"]), "");
     const passCriteria = toStr(findCell(row, ["回归通过标准"]), "");
     const calibrationStatus = toStr(row["校准状态"], "");
@@ -231,6 +232,7 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       reviewStatus: reviewed ? "已复核" : "待复核",
       ...(reviewed ? { datasetSelections } : {}),
       ...(reviewed && (annotationModeRaw === "快速模式" || annotationModeRaw === "独立模式") ? { annotationMode: annotationModeRaw } : {}),
+      ...(standardAnswer ? { standardAnswer } : {}),
       ...(expectedBehavior ? { expectedBehavior } : {}),
       ...(passCriteria ? { passCriteria } : {}),
       ...(reviewed && isCalibrationStatus(calibrationStatus) ? { calibrationStatus } : {}),

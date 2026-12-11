@@ -11,7 +11,7 @@ export function AnnotationStatusFilter({ value, onChange, includeUnqueued = fals
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger className="w-32" aria-label="标注状态筛选">
-        <SelectValue>{value === "全部" ? "队列状态" : value}</SelectValue>
+        <SelectValue>{value === "全部" ? "标注状态" : value}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="全部">全部状态</SelectItem>

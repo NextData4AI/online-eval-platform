@@ -13,6 +13,10 @@ const LEGACY_ISSUES_KEY = "maimai_eval_issues_v1";
 const STORE_EVENT = "maimai_eval_store_updated";
 const QUEUE_RETURN_KEY = "maimai_eval_queue_return_20261208_1218";
 const REVIEWER_BACKFILL_KEY = "maimai_eval_reviewer_backfill_20261209_0633";
+const RESULT_FIELDS = [
+  "reviewStatus", "standardAnswer", "regressionResult",
+  "regressionEvidence", "calibrationStatus", "calibrationReason", "calibrationCriteriaGap", "calibrationSuggestion",
+] as const satisfies readonly (keyof EvalRecord)[];
 
 function loadFromStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -83,13 +87,17 @@ export function useEvalStore() {
     notifyStoreUpdated();
   }, [operator]);
 
-  const updateRecord = useCallback((id: string, changes: Partial<EvalRecord> | ((record: EvalRecord) => Partial<EvalRecord>)) => {
+  const updateRecord = useCallback((id: string, changes: Partial<EvalRecord> | ((record: EvalRecord) => Partial<EvalRecord> | undefined)) => {
     let saved = false;
     const next = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []).map((record) => {
       if (record.id !== id || !canSeeEvaluation(record, operator)) return record;
       const patch = typeof changes === "function" ? changes(record) : changes;
+      if (!patch) return record;
       if ((patch.reviewStatus || patch.reviewDraft) && (!ownsAnnotation(record, operator) || record.reviewStatus === "已复核")) return record;
       const updated = { ...record, ...patch };
+      if (updated.reviewStatus === "已复核" && RESULT_FIELDS.some((field) => updated[field] !== record[field])) {
+        updated.resultUpdatedAt = new Date().toISOString();
+      }
       if (patch.reviewStatus === "已复核") delete updated.reviewDraft;
       if (patch.materialSufficient === true) delete updated.missingType;
       if (patch.reviewDraft) {
