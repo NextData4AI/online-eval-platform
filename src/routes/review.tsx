@@ -42,7 +42,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UploadReviewButton } from "@/components/upload-review-button";
 import { useEvalStore } from "@/lib/eval-store";
-import { annotationStatus, isQueued, matchesQuestionDate } from "@/lib/eval-sampling";
+import { annotationStatus, isQueued, matchesQuestionDate, matchesSampleRule, SAMPLE_RULES, type SampleRule } from "@/lib/eval-sampling";
 import { assigneeName, currentReviewerPatch, ownsAnnotation, queueAnnotatorName } from "@/lib/eval-operator";
 import { canAssignAnnotation } from "@/lib/eval-queue";
 import { HUMAN_PASS_SCORE, completeScores, validateReview, validateDraftScores, calcExecutionScore, initializeExecutionScores, humanConclusionFromScore } from "@/lib/eval-review";
@@ -88,12 +88,15 @@ function ReviewWorkbenchPage() {
   const translate = useServerFn(translateConversation);
   const navigate = Route.useNavigate();
   const { operator } = useDemoSession();
+  const isAdmin = operator.role === "admin";
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
   const { records: allRecords, updateRecord } = useEvalStore();
   const records = allRecords.filter(isQueued);
   const [statusFilter, setStatusFilter] = useState<AnnotationStatusFilterValue>("全部");
   const [annotatorFilter, setAnnotatorFilter] = useState<string | null>(null);
+  const [ruleFilter, setRuleFilter] = useState<SampleRule | "全部">("全部");
+  const [scenarioFilter, setScenarioFilter] = useState("全部");
   const [dateFilter, setDateFilter] = useState(ALL_QUESTION_DATES);
   const [questionQuery, setQuestionQuery] = useState("");
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
@@ -120,11 +123,17 @@ function ReviewWorkbenchPage() {
   const matchingQuestions = questionKeyword
     ? records.filter((record) => record.question.toLocaleLowerCase().includes(questionKeyword))
     : records;
-  const annotators = new Set(operator.role === "admin" ? records.map(queueAnnotatorName) : []);
+  const annotators = new Set(isAdmin ? records.map(queueAnnotatorName) : []);
   if (annotatorFilter !== null) annotators.add(annotatorFilter);
+  const scenarios = new Set<string>(isAdmin ? records.map((record) => record.scenario) : []);
+  if (scenarioFilter !== "全部") scenarios.add(scenarioFilter);
   const filtered = matchingQuestions.filter((record) => (statusFilter === "全部" || annotationStatus(record) === statusFilter)
-    && (operator.role !== "admin" || annotatorFilter === null || queueAnnotatorName(record) === annotatorFilter)
-    && matchesQuestionDate(record.date, dateFilter));
+    && matchesQuestionDate(record.date, dateFilter)
+    && (!isAdmin || (
+      (annotatorFilter === null || queueAnnotatorName(record) === annotatorFilter)
+      && (ruleFilter === "全部" || matchesSampleRule(record, ruleFilter))
+      && (scenarioFilter === "全部" || record.scenario === scenarioFilter)
+    )));
   const current = records.find((r) => r.id === selectedId) ?? filtered[0] ?? records[0];
 
   useEffect(() => {
@@ -172,7 +181,7 @@ function ReviewWorkbenchPage() {
                   value={questionQuery} onChange={(event) => setQuestionQuery(event.target.value)} className="pl-8" />
               </div>
               <AnnotationStatusFilter value={statusFilter} onChange={setStatusFilter} />
-              {operator.role === "admin" && (
+              {isAdmin && (
                 <Select value={annotatorFilter === null ? "all" : `person:${annotatorFilter}`}
                   onValueChange={(value) => setAnnotatorFilter(value === "all" ? null : value.slice("person:".length))}>
                   <SelectTrigger aria-label="标注人员筛选" className="w-36">
@@ -185,6 +194,28 @@ function ReviewWorkbenchPage() {
                     ))}
                   </SelectContent>
                 </Select>
+              )}
+              {isAdmin && (
+                <>
+                  <Select value={ruleFilter} onValueChange={(value) => setRuleFilter(SAMPLE_RULES.find((rule) => rule === value) ?? "全部")}>
+                    <SelectTrigger aria-label="筛选规则" className="w-32">
+                      <SelectValue>{ruleFilter === "全部" ? "筛选规则" : ruleFilter}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="全部">全部规则</SelectItem>
+                      {SAMPLE_RULES.map((rule) => <SelectItem key={rule} value={rule}>{rule}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <Select value={scenarioFilter} onValueChange={setScenarioFilter}>
+                    <SelectTrigger aria-label="场景筛选" className="w-36">
+                      <SelectValue>{scenarioFilter === "全部" ? "场景" : scenarioFilter}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="全部">全部场景</SelectItem>
+                      {[...scenarios].map((scenario) => <SelectItem key={scenario} value={scenario}>{scenario}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </>
               )}
               <QuestionDateRangePicker records={records} range={dateFilter} onChange={setDateFilter} size="default" />
             </div>

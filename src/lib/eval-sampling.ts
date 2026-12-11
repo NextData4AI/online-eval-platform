@@ -1,4 +1,4 @@
-import type { EvalRecord, QueueSource } from "./eval-types";
+import type { EvalRecord } from "./eval-types";
 
 export interface SampleQuota {
   down: number;
@@ -18,10 +18,12 @@ export interface SampleFilters extends QuestionDateRange {
 
 export const DEFAULT_QUOTA: SampleQuota = { down: 5, up: 5, low: 5, high: 5 };
 export const SAMPLE_QUOTA_VERSION = 2;
+export const SAMPLE_RULES = ["点赞", "点踩", "低分", "高分"] as const;
+export type SampleRule = (typeof SAMPLE_RULES)[number];
 
 export interface SamplePick {
   id: string;
-  source: Extract<QueueSource, "点踩" | "点赞" | "低分" | "高分">;
+  source: SampleRule;
   signals: string[];
 }
 
@@ -79,6 +81,12 @@ const SIGNALS: Array<{ label: string; test: (record: EvalRecord) => boolean }> =
 /** 一条会话命中的反馈信号，按优先级排列。 */
 export function prioritySignals(record: EvalRecord): string[] {
   return SIGNALS.filter((signal) => signal.test(record)).map((signal) => signal.label);
+}
+
+export function matchesSampleRule(record: EvalRecord, rule: SampleRule): boolean {
+  if (rule === "点赞" || rule === "点踩") return record.userFeedback === rule;
+  if (!Number.isFinite(record.machineTotal)) return false;
+  return rule === "低分" ? record.machineTotal < 60 : record.machineTotal > 80;
 }
 
 /** 总览反馈标签保留有效反馈信号，分数标签按当前机器评分计算，与抽样来源无关。 */
@@ -146,11 +154,11 @@ export function autoSample(records: EvalRecord[], quota: SampleQuota): SamplePic
   const count = (value: number) => Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
 
   for (const [feedback, limit] of [["点踩", quota.down], ["点赞", quota.up]] as const) {
-    const matches = pool.filter((record) => record.userFeedback === feedback).sort((a, b) => a.machineTotal - b.machineTotal);
+    const matches = pool.filter((record) => matchesSampleRule(record, feedback)).sort((a, b) => a.machineTotal - b.machineTotal);
     take(matches.slice(0, count(limit)), feedback);
   }
-  take(takeAcrossScenarios(pool.filter((record) => Number.isFinite(record.machineTotal) && record.machineTotal < 60), count(quota.low), (a, b) => a.machineTotal - b.machineTotal), "低分");
-  take(takeAcrossScenarios(pool.filter((record) => Number.isFinite(record.machineTotal) && record.machineTotal > 80), count(quota.high), (a, b) => b.machineTotal - a.machineTotal), "高分");
+  take(takeAcrossScenarios(pool.filter((record) => matchesSampleRule(record, "低分")), count(quota.low), (a, b) => a.machineTotal - b.machineTotal), "低分");
+  take(takeAcrossScenarios(pool.filter((record) => matchesSampleRule(record, "高分")), count(quota.high), (a, b) => b.machineTotal - a.machineTotal), "高分");
 
   return picks;
 }
