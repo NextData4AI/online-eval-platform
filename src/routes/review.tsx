@@ -189,7 +189,7 @@ function ReviewWorkbenchPage() {
               <div className="space-y-3 p-6 text-center text-xs text-muted-foreground">
                 {records.length ? <p>没有符合筛选条件的问答</p> : operator.role === "user" ? <p>暂无分配给你的标注任务</p> : (
                   <>
-                    <p>{allRecords.length ? "暂无标注任务，可先在总览选取问答并分发。" : "暂无机评记录，请先上传评测表。"}</p>
+                    <p>{allRecords.length ? "暂无标注任务，可先在总览选取问答并分发。" : "暂无机评记录，请先上传全量机评明细数据。"}</p>
                     {allRecords.length ? <Button asChild size="sm"><Link to="/">去全量机评明细</Link></Button> : <UploadReviewButton />}
                   </>
                 )}

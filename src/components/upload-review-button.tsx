@@ -13,7 +13,7 @@ interface UploadReviewButtonProps {
 export function UploadReviewButton({
   variant = "default",
   size = "sm",
-  label = "上传评测表",
+  label = "上传全量机评明细数据",
 }: UploadReviewButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
