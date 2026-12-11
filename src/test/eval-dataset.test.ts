@@ -23,6 +23,26 @@ describe("人机评测关系", () => {
 });
 
 describe("数据集流转", () => {
+  it.each(["intent", "accuracy", "clarity", "followup", "foxRelevance"] as const)("双通过时，%s 分差恰好 2 分即进入校准", (key) => {
+    const record = done({ humanConclusion: "通过", humanScores: { ...base.machineScores, [key]: 3 } });
+    expect(DATASET_SELECTIONS.filter((view) => inDataset(record, view))).toEqual(["Goodcase", "校准"]);
+    expect(inDataset({ ...record, humanScores: { ...base.machineScores, [key]: 3.1 } }, "校准")).toBe(false);
+  });
+
+  it("双不通过时按五分制比较，达到阈值时保留助手处理并进入校准", () => {
+    const zeroScores = { intent: 0, accuracy: 0, clarity: 0, followup: 0, foxRelevance: 0 };
+    const record = done({
+      machineConclusion: "不通过",
+      humanConclusion: "不通过",
+      machineScores: { ...zeroScores, followup: 0.5 },
+      humanScores: { ...zeroScores, followup: 2 },
+      humanScoreScale: 4,
+    });
+    expect(DATASET_SELECTIONS.filter((view) => inDataset(record, view))).toEqual(["Badcase", "回归", "校准"]);
+    expect(inDataset({ ...record, machineScores: { ...zeroScores, followup: 1 } }, "校准")).toBe(false);
+    expect(inDataset({ ...record, humanScores: undefined }, "校准")).toBe(false);
+  });
+
   it("校准状态仅接受待校准、校准中、已校准", () => {
     expect(CALIBRATION_STATUSES).toEqual(["待校准", "校准中", "已校准"]);
     for (const status of ["待校准", "校准中", "已校准"]) expect(isCalibrationStatus(status)).toBe(true);

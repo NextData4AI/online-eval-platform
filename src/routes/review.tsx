@@ -353,7 +353,7 @@ function ReviewWorkbenchPage() {
       ...(executionTotal !== undefined ? { humanExecutionTotal: executionTotal } : {}),
       humanTotal: liveTotal,
       humanConclusion: conclusion,
-      humanFailReason: failReason.trim(),
+      humanFailReason: conclusion === "不通过" ? failReason.trim() : "",
       materialSufficient,
       ...(materialSufficient ? {} : { missingType }),
     };
@@ -589,19 +589,21 @@ function ReviewWorkbenchPage() {
                       </div>
                     )}
 
-                    <div className="space-y-1.5">
-                      <Label htmlFor="human-fail-reason" className="text-xs">
-                        不通过原因
-                      </Label>
-                      <Textarea
-                        id="human-fail-reason"
-                        value={failReason}
-                        onChange={(e) => setFailReason(e.target.value)}
-                        placeholder="若不通过，请说明具体问题（如上下文断层、缺型号手册、工具调用失败）"
-                        rows={2}
-                        className="text-xs"
-                      />
-                    </div>
+                    {conclusion === "不通过" && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="human-fail-reason" className="text-xs">
+                          不通过原因
+                        </Label>
+                        <Textarea
+                          id="human-fail-reason"
+                          value={failReason}
+                          onChange={(e) => setFailReason(e.target.value)}
+                          placeholder="请说明具体问题（如上下文断层、缺型号手册、工具调用失败）"
+                          rows={2}
+                          className="text-xs"
+                        />
+                      </div>
+                    )}
 
                     {canAnnotate && <p className="text-xs text-muted-foreground">提交后，系统按人机比对结果自动进入对应的后续流程。</p>}
                     <div className="grid grid-cols-2 gap-2">

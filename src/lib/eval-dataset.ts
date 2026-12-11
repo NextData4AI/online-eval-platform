@@ -1,4 +1,4 @@
-import type { AnnotationMode, EvalConclusion, EvalRecord, MachineRelation } from "./eval-types";
+import { DIMENSION_META, type AnnotationMode, type EvalConclusion, type EvalRecord, type MachineRelation } from "./eval-types";
 
 export const DATASET_SELECTIONS = ["Goodcase", "Badcase", "回归", "校准"] as const;
 export const DATASET_VIEWS = ["全部", ...DATASET_SELECTIONS] as const;
@@ -22,6 +22,7 @@ export function recordCalibrationStatus(record: EvalRecord): EvalRecord["calibra
   if (hasReason && hasSuggestion) return "已校准";
   return hasReason || hasSuggestion ? "校准中" : "待校准";
 }
+const CALIBRATION_SCORE_GAP = 2;
 const PLACEMENT_BY_RELATION = {
   正确放行: { pool: "Goodcase", candidate: false, calibration: false },
   正确识别: { pool: "Badcase", candidate: true, calibration: false },
@@ -54,9 +55,16 @@ export function datasetPlacement(record: EvalRecord) {
   const relation = recordRelation(record);
   if (!relation) return undefined;
   const placement = PLACEMENT_BY_RELATION[relation];
+  const calibration = placement.calibration || DIMENSION_META.some(({ key }) => {
+    const machine = record.machineScores[key];
+    const human = record.humanScores?.[key];
+    if (!Number.isFinite(machine) || human === undefined || !Number.isFinite(human)) return false;
+    const normalizedHuman = human * (5 / (record.humanScoreScale ?? 5));
+    return Math.abs(machine - normalizedHuman) >= CALIBRATION_SCORE_GAP;
+  });
   const hasCriteria = Boolean(record.expectedBehavior?.trim() && record.passCriteria?.trim());
   const regression = placement.candidate ? (hasCriteria ? "已入回归集" : "待补充") : undefined;
-  return { relation, ...placement, regression };
+  return { relation, ...placement, calibration, regression };
 }
 
 export function regressionWorkflow(record: EvalRecord) {
