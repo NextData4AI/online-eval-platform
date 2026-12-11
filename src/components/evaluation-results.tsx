@@ -109,6 +109,6 @@ export function EvaluationResults({
       </div>
     </section>
 
-    <SessionDetailDialog record={selectedRecord} focusRegression={view === "回归"} focusCalibration={view === "校准"} onOpenChange={(open) => { if (!open) onSessionChange(undefined); }} />
+    <SessionDetailDialog record={selectedRecord} focusCalibration={view === "校准"} onOpenChange={(open) => { if (!open) onSessionChange(undefined); }} />
   </>;
 }

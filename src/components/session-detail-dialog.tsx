@@ -36,7 +36,6 @@ interface SessionDetailDialogProps {
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   machineOnly?: boolean;
-  focusRegression?: boolean;
   focusCalibration?: boolean;
 }
 
@@ -100,7 +99,7 @@ function ExecutionScoreList({ scores, scale }: { scores: Partial<ExecutionScores
   );
 }
 
-export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, machineOnly = false, focusRegression = false, focusCalibration = false }: SessionDetailDialogProps) {
+export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, machineOnly = false, focusCalibration = false }: SessionDetailDialogProps) {
   const translate = useServerFn(translateConversation);
   const { updateRecord } = useEvalStore();
   const { operator } = useDemoSession();
@@ -120,9 +119,9 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
 
   const reviewed = !machineOnly && record.reviewStatus === "已复核";
   const placement = datasetPlacement(record);
-  const regression = reviewed && placement?.candidate ? <RegressionSection key={record.id} record={record} onSave={(patch) => updateRecord(record.id, patch)} /> : null;
+  const regression = reviewed && placement?.candidate ? <RegressionSection key={`regression-${record.id}`} record={record} onSave={(patch) => updateRecord(record.id, patch)} /> : null;
   const calibration = reviewed && placement?.calibration ? (
-    <CalibrationNotes key={record.id} record={record} relation={placement.relation} onSave={(notes) => {
+    <CalibrationNotes key={`calibration-${record.id}`} record={record} relation={placement.relation} onSave={(notes) => {
       updateRecord(record.id, (latest) => ({ ...notes, calibrationStatus: recordCalibrationStatus({ ...latest, ...notes }) ?? "待校准" }));
     }} />
   ) : null;
@@ -202,8 +201,7 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
         </DialogHeader>
 
         <div className="min-w-0 space-y-5 p-4 sm:p-6">
-          {focusRegression && regression}
-          {focusCalibration && calibration}
+          {focusCalibration ? [calibration, regression] : [regression, calibration]}
           <div className={`grid min-w-0 grid-cols-1 items-start gap-4 ${machineOnly ? "" : "lg:grid-cols-2"}`}>
             {!machineOnly && <section className="rounded-xl border border-border bg-card p-4" aria-label="人工评分详情">
               <div className="flex items-start justify-between gap-3">
@@ -225,9 +223,6 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
               <p className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground"><span className="font-medium text-foreground">机评不通过理由：</span>{record.machineFailReason || "评测表未填写"}</p>
             </section>
           </div>
-
-          {!focusRegression && regression}
-          {!focusCalibration && calibration}
 
           <section aria-label="对话记录详情">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

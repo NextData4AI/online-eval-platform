@@ -626,7 +626,6 @@ function ReviewWorkbenchPage() {
           {detail && (
             <SessionDetailDialog
               record={allRecords.find((record) => record.id === detail.recordId) ?? null}
-              focusRegression={detail.section === "回归"}
               focusCalibration={detail.section === "校准"}
               onOpenChange={(open) => { if (!open) setDetail(null); }}
               onCloseAutoFocus={(event) => {
