@@ -1,8 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { CURRENT_OPERATOR, DEMO_REVIEWERS, type DemoOperator } from "@/lib/eval-operator";
+import { CURRENT_OPERATOR, DEMO_OPERATORS, type DemoOperator } from "@/lib/eval-operator";
 
 const SESSION_KEY = "maimai_eval_demo_operator";
-export const DEMO_OPERATORS = [CURRENT_OPERATOR, ...DEMO_REVIEWERS];
 
 const DemoSession = createContext<{ operator: DemoOperator; selectOperator: (id: string) => void }>({
   operator: CURRENT_OPERATOR,

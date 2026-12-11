@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DEMO_REVIEWERS } from "@/lib/eval-operator";
+import { DEMO_OPERATORS } from "@/lib/eval-operator";
 import type { QueuePick } from "@/lib/eval-queue";
 import { useEvalStore } from "@/lib/eval-store";
 
@@ -18,7 +18,7 @@ export function AssignQueueDialog({ picks, onClose, onAssigned, returnFocusTo }:
   const { assignRecords } = useEvalStore();
 
   function confirm() {
-    const recipient = DEMO_REVIEWERS.find((reviewer) => reviewer.id === recipientId);
+    const recipient = DEMO_OPERATORS.find((reviewer) => reviewer.id === recipientId);
     if (!recipient) return;
     const count = assignRecords(picks, recipient.id);
     if (count) {
@@ -46,7 +46,11 @@ export function AssignQueueDialog({ picks, onClose, onAssigned, returnFocusTo }:
           <Select value={recipientId} onValueChange={setRecipientId}>
             <SelectTrigger id="assignment-recipient" className="w-full"><SelectValue placeholder="请选择标注人员" /></SelectTrigger>
             <SelectContent>
-              {DEMO_REVIEWERS.map((reviewer) => <SelectItem key={reviewer.id} value={reviewer.id}>{reviewer.displayName}</SelectItem>)}
+              {DEMO_OPERATORS.map((reviewer) => (
+                <SelectItem key={reviewer.id} value={reviewer.id}>
+                  {reviewer.role === "admin" ? "标注管理员（自己）" : reviewer.displayName}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>

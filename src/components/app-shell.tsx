@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Link, Navigate, useRouterState } from "@tanstack/react-router";
 import { Activity, BookOpen, ChevronDown, ChevronRight, ClipboardCheck, Database, FileText, FlaskConical, Globe, LayoutDashboard, Settings, SlidersHorizontal, Wrench, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DEMO_OPERATORS, DemoSessionProvider, useDemoSession } from "@/components/demo-session";
+import { DemoSessionProvider, useDemoSession } from "@/components/demo-session";
+import { DEMO_OPERATORS } from "@/lib/eval-operator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sidebar, SidebarContent, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDemoSession } from "@/components/demo-session";
 import type { EvalRecord } from "./eval-types";
 import { returnQueueToOverview } from "./eval-sampling";
-import { backfillConfirmedReviewers, canSeeEvaluation, DEMO_REVIEWERS, ownsAnnotation } from "./eval-operator";
+import { backfillConfirmedReviewers, canSeeEvaluation, DEMO_OPERATORS, ownsAnnotation } from "./eval-operator";
 import { applySavedReviewScoreRule } from "./eval-review";
 import { assignmentPatches, type QueuePick } from "./eval-queue";
 
@@ -109,7 +109,7 @@ export function useEvalStore() {
   }, [operator]);
 
   const assignRecords = useCallback((picks: QueuePick[], operatorId: string) => {
-    if (operator.role !== "admin" || !DEMO_REVIEWERS.some((reviewer) => reviewer.id === operatorId)) return 0;
+    if (operator.role !== "admin" || !DEMO_OPERATORS.some((reviewer) => reviewer.id === operatorId)) return 0;
     const existing = loadFromStorage<EvalRecord[]>(RECORDS_KEY, []);
     const patches = assignmentPatches(existing, picks, operatorId);
     if (!patches.size) return 0;

@@ -7,8 +7,8 @@ export const DEMO_REVIEWERS = [
   { id: "operator-1", displayName: "标注人员 1", role: "user" },
   { id: "operator-2", displayName: "标注人员 2", role: "user" },
 ] as const;
-const demoOperators = [CURRENT_OPERATOR, ...DEMO_REVIEWERS];
-export type DemoOperator = typeof CURRENT_OPERATOR | (typeof DEMO_REVIEWERS)[number];
+export const DEMO_OPERATORS = [CURRENT_OPERATOR, ...DEMO_REVIEWERS] as const;
+export type DemoOperator = (typeof DEMO_OPERATORS)[number];
 
 export function currentReviewerPatch(operator: DemoOperator = CURRENT_OPERATOR) {
   return { reviewedByName: operator.displayName, reviewedByOperatorId: operator.id };
@@ -26,7 +26,7 @@ export function ownsAnnotation(record: EvalRecord, operator: DemoOperator) {
 }
 
 export function assigneeName(operatorId: string | undefined) {
-  return demoOperators.find((operator) => operator.id === operatorId)?.displayName
+  return DEMO_OPERATORS.find((operator) => operator.id === operatorId)?.displayName
     ?? (operatorId ? "历史分配" : "未分配");
 }
 
@@ -46,6 +46,6 @@ export function queueAnnotatorName(record: Pick<EvalRecord, "reviewStatus" | "re
   if (record.reviewStatus !== "已复核") return assigneeName(record.assignedOperatorId);
   const operatorId = record.reviewedByOperatorId ?? record.assignedOperatorId;
   return record.reviewedByName?.trim()
-    || demoOperators.find((operator) => operator.id === operatorId)?.displayName
+    || DEMO_OPERATORS.find((operator) => operator.id === operatorId)?.displayName
     || (operatorId ? "历史标注" : "未记录标注人");
 }
