@@ -128,6 +128,7 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
   const loading = translatingId === record.id;
   const original = (
     <ConversationTranscript
+      record={record}
       conversation={record.originalConversation}
       context={record.context}
       question={record.question}
@@ -136,6 +137,7 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
   );
   const chinese = hasTranslation ? (
     <ConversationTranscript
+      record={record}
       conversation={record.translatedConversation}
       context={record.translatedContext}
       question={record.translatedQuestion}

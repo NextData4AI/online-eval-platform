@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { conversationClock, localizeLogMeta } from "@/lib/conversation-time";
+import type { EvalRecord } from "@/lib/eval-types";
 
 type Speaker = "user" | "assistant";
 
@@ -14,6 +16,7 @@ interface ConversationSection {
 }
 
 interface ConversationTranscriptProps {
+  record: Pick<EvalRecord, "id" | "country" | "sourceRow">;
   conversation?: string | undefined;
   context?: string | undefined;
   question?: string | undefined;
@@ -101,7 +104,9 @@ function MessageCard({ message }: { message: ConversationMessage }) {
       }`}
       aria-label={user ? "用户消息" : "MaiMai 消息"}
     >
-      <div className={`mb-2 text-xs font-semibold ${user ? "text-primary" : "text-muted-foreground"}`}>
+      <div
+        className={`mb-2 text-xs font-semibold ${user ? "text-primary" : "text-muted-foreground"}`}
+      >
         {user ? "用户" : "MaiMai"}
       </div>
       <div className="whitespace-pre-wrap break-words text-sm leading-7 text-foreground">
@@ -111,14 +116,28 @@ function MessageCard({ message }: { message: ConversationMessage }) {
   );
 }
 
-function ConversationSectionView({ section }: { section: ConversationSection }) {
+function ConversationSectionView({
+  section,
+  clock,
+}: {
+  section: ConversationSection;
+  clock: ReturnType<typeof conversationClock>;
+}) {
+  const meta = section.meta && localizeLogMeta(section.meta, clock.format);
   return (
     <section className="space-y-3" aria-label={section.title}>
       <div className="space-y-1.5">
         <h3 className="text-sm font-semibold text-foreground">{section.title}</h3>
         {section.meta && (
-          <p className="break-words font-mono text-[11px] leading-5 text-muted-foreground">
-            {section.meta}
+          <p
+            className="break-words font-mono text-[11px] leading-5 text-muted-foreground"
+            title={
+              clock.format && meta !== section.meta
+                ? `${clock.zone} · 原日志时间 ${section.meta}`
+                : undefined
+            }
+          >
+            {meta}
           </p>
         )}
       </div>
@@ -132,6 +151,7 @@ function ConversationSectionView({ section }: { section: ConversationSection }) 
 }
 
 export function ConversationTranscript({
+  record,
   conversation,
   context,
   question,
@@ -141,24 +161,42 @@ export function ConversationTranscript({
   emptyAnswer = "未提供最终回答",
   thinking,
 }: ConversationTranscriptProps) {
-  if (conversation?.trim()) {
-    return (
-      <div className="space-y-8">
-        {splitSections(conversation).map((section, index) => (
-          <ConversationSectionView key={`${section.title}-${index}`} section={section} />
-        ))}
-      </div>
-    );
-  }
+  const [override, setOverride] = useState<{ id: string; zone: string }>();
+  const zone = override?.id === record.id ? override.zone : "";
+  const clock = useMemo(() => conversationClock(record, zone), [record, zone]);
+  const full = conversation?.trim();
+  const sections = splitSections(full || context || "");
+  const hasTimestamp = sections.some(
+    ({ meta }) => meta && localizeLogMeta(meta, undefined) !== meta,
+  );
 
-  const previousSections = splitSections(context?.trim() ?? "");
   return (
     <div className="space-y-8">
-      {previousSections.length ? (
-        previousSections.map((section, index) => (
-          <ConversationSectionView key={`${section.title}-${index}`} section={section} />
-        ))
-      ) : (
+      {hasTimestamp && clock.choices.length > 0 && (
+        <label className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          用户时区
+          <select
+            className="rounded-md border border-input bg-card px-2 py-1.5 text-foreground"
+            value={zone}
+            onChange={(event) => setOverride({ id: record.id, zone: event.target.value })}
+          >
+            <option value="">未指定，显示原日志时间</option>
+            {clock.choices.map((choice) => (
+              <option key={choice} value={choice}>
+                {choice}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {sections.map((section, index) => (
+        <ConversationSectionView
+          key={`${section.title}-${index}`}
+          section={section}
+          clock={clock}
+        />
+      ))}
+      {!full && !sections.length && (
         <section className="space-y-3" aria-label="同会话前文">
           <h3 className="text-sm font-semibold text-foreground">同会话前文</h3>
           <p className="rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
@@ -167,14 +205,16 @@ export function ConversationTranscript({
         </section>
       )}
 
-      <section className="space-y-3 border-t border-border/70 pt-6" aria-label="当前问答">
-        <h3 className="text-sm font-semibold text-foreground">当前问答</h3>
-        <div className="space-y-3">
-          <MessageCard message={{ speaker: "user", text: question?.trim() || emptyQuestion }} />
-          <MessageCard message={{ speaker: "assistant", text: answer?.trim() || emptyAnswer }} />
-        </div>
-        {thinking}
-      </section>
+      {!full && (
+        <section className="space-y-3 border-t border-border/70 pt-6" aria-label="当前问答">
+          <h3 className="text-sm font-semibold text-foreground">当前问答</h3>
+          <div className="space-y-3">
+            <MessageCard message={{ speaker: "user", text: question?.trim() || emptyQuestion }} />
+            <MessageCard message={{ speaker: "assistant", text: answer?.trim() || emptyAnswer }} />
+          </div>
+          {thinking}
+        </section>
+      )}
     </div>
   );
 }

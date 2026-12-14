@@ -460,6 +460,7 @@ function ReviewWorkbenchPage() {
                     {translatingId === current.id && <div role="status" className="text-sm text-muted-foreground">正在翻译为中文…</div>}
                     {translationError && !chinese && <p role="alert" className="text-xs text-destructive">{translationError}</p>}
                     <ConversationTranscript
+                      record={current}
                       conversation={fullConversation}
                       context={shownContext}
                       question={shownQuestion}
