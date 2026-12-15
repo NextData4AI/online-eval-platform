@@ -179,11 +179,18 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
       <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl gap-0 overflow-y-auto rounded-xl p-0 sm:max-w-6xl" aria-label={`${machineOnly ? "机评" : "会话"} ${record.seq} 详情`} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader className="min-w-0 border-b border-border px-5 py-4 pr-12 sm:px-6">
           <DialogDescription className="font-mono text-[11px]">会话 #{record.seq}{stationDate && ` · ${stationDate}`} · {record.country}</DialogDescription>
-          <DialogTitle ref={detailTitle} tabIndex={-1} className="mt-1 break-words text-left text-xl outline-none">{machineOnly ? `机评详情 · ${record.plantName || `会话 ${record.seq}`}` : record.plantName || `会话 ${record.seq}`}</DialogTitle>
+          <DialogTitle ref={detailTitle} tabIndex={-1} className="mt-1 break-words text-left text-xl outline-none">{machineOnly ? "机评详情" : record.plantName || `会话 ${record.seq}`}</DialogTitle>
           <div className="flex flex-wrap gap-2 pt-1">
             <Badge variant="secondary">{record.scenario}</Badge>
             <Badge variant="outline">用户反馈：{record.userFeedback}</Badge>
-            {reviewed && <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><span className="shrink-0">电站名称</span><Badge variant="outline" className="min-w-0 rounded-sm px-1.5 py-0 text-[10px]"><span className="break-words">{record.plantName?.trim() || "—"}</span></Badge></span>}
+            {(machineOnly || reviewed) && (
+              <span className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="shrink-0">电站名称</span>
+                <Badge variant="outline" className="min-w-0 rounded-sm px-1.5 py-0 text-[10px]">
+                  <span className="[overflow-wrap:anywhere]">{record.plantName?.trim() || "—"}</span>
+                </Badge>
+              </span>
+            )}
             {reviewed && <span className="flex items-center gap-1.5 text-xs text-muted-foreground">人机关系 <RelationBadge relation={placement?.relation} /></span>}
           </div>
           {reviewed && <div className="pt-1"><PlacementChips record={record} /></div>}
