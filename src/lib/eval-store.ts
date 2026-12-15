@@ -5,6 +5,7 @@ import { returnQueueToOverview } from "./eval-sampling";
 import { backfillConfirmedReviewers, canSeeEvaluation, DEMO_OPERATORS, ownsAnnotation } from "./eval-operator";
 import { applySavedReviewScoreRule } from "./eval-review";
 import { assignmentPatches, type QueuePick } from "./eval-queue";
+import { newImportRows } from "./eval-append";
 
 const RECORDS_KEY = "maimai_eval_records_v2";
 const ISSUES_KEY = "maimai_eval_issues_v2";
@@ -82,9 +83,15 @@ export function useEvalStore() {
 
   const importRecords = useCallback((newRecords: EvalRecord[]) => {
     if (operator.role !== "admin") return;
-    const next = [...newRecords, ...loadFromStorage<EvalRecord[]>(RECORDS_KEY, [])];
-    window.localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
-    notifyStoreUpdated();
+    // Read at commit time, after the asynchronous file parse. Never replace an
+    // unreadable history with an empty fallback.
+    const existing: EvalRecord[] = JSON.parse(window.localStorage.getItem(RECORDS_KEY) ?? "[]");
+    const added = newImportRows(existing, newRecords);
+    if (added.length) {
+      window.localStorage.setItem(RECORDS_KEY, JSON.stringify([...added, ...existing]));
+      notifyStoreUpdated();
+    }
+    return { added: added.length, skipped: newRecords.length - added.length };
   }, [operator]);
 
   const updateRecord = useCallback((id: string, changes: Partial<EvalRecord> | ((record: EvalRecord) => Partial<EvalRecord> | undefined)) => {

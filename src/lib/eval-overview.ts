@@ -1,3 +1,4 @@
+import { annotationStatus, matchesQuestionDate, type QuestionDateRange } from "./eval-sampling";
 import { machineRelation } from "./eval-dataset";
 import { DIMENSION_META, EXECUTION_META, type EvalRecord } from "./eval-types";
 
@@ -40,11 +41,19 @@ export function filterOverview(records: EvalRecord[], query: string, scenario: s
   return records.filter((record) => (scenario === "全部" || record.scenario === scenario) && (status === "全部" || record.reviewStatus === status || record.humanConclusion === status && record.reviewStatus === "已复核") && (!search || [record.question, record.translatedQuestion, record.answer, record.country, record.plantName, record.humanFailReason, record.id].some((value) => value?.toLocaleLowerCase().includes(search))));
 }
 
-export function filterMachineOverview(records: EvalRecord[], query: string, scenario: string, conclusion: string) {
+export function filterMachineOverview(
+  records: EvalRecord[],
+  query: string,
+  scenario: string,
+  conclusion: string,
+  filters: { status?: "全部" | ReturnType<typeof annotationStatus>; dates?: QuestionDateRange } = {},
+) {
   const search = query.trim().toLocaleLowerCase();
   return records.filter((record) =>
     (scenario === "全部" || record.scenario === scenario) &&
     (conclusion === "全部" || record.machineConclusion === conclusion) &&
+    (!filters.status || filters.status === "全部" || annotationStatus(record) === filters.status) &&
+    (!filters.dates || matchesQuestionDate(record.date, filters.dates)) &&
     (!search || [record.question, record.translatedQuestion].some((value) => value?.toLocaleLowerCase().includes(search))),
   );
 }

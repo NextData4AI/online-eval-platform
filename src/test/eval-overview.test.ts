@@ -75,6 +75,21 @@ describe("总览统计", () => {
     expect(filterMachineOverview([base, failed], "", "全部", "通过")).toEqual([base]);
     expect(filterMachineOverview([base, failed], "", "全部", "不通过")).toEqual([failed]);
   });
+  it("全量机评问答日期包含首尾两天，和其他筛选条件取交集，清除后恢复", () => {
+    const first = { ...base, inQueue: true };
+    const last = { ...first, date: "2026-12-09" };
+    const rows: EvalRecord[] = [
+      first, last, { ...first, date: "2026-12-06" }, { ...first, date: "2026-12-10" },
+      { ...first, inQueue: false }, { ...first, machineConclusion: "不通过" },
+      { ...first, question: "天气" }, { ...first, scenario: "设备诊断" },
+    ];
+    const filter = (startDate: string, endDate: string) => filterMachineOverview(
+      rows, "功率", "数据查询", "通过", { status: "待标注", dates: { startDate, endDate } },
+    );
+    expect(filter(first.date, last.date)).toEqual([first, last]);
+    expect(filter(last.date, last.date)).toEqual([last]);
+    expect(filter("", "")).toEqual(rows.slice(0, 4));
+  });
   it("全量机评明细搜索只匹配问题及中文译文", () => {
     const translated = { ...base, translatedQuestion: "查询电站功率" };
     expect(filterMachineOverview([base], "电站A", "全部", "全部")).toHaveLength(0);

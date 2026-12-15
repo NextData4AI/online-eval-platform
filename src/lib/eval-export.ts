@@ -1,3 +1,4 @@
+import { machineColumnMatcher } from "./eval-sheet";
 import * as XLSX from "xlsx";
 import { calcWeightedScore, EXECUTION_META, type EvalRecord } from "./eval-types";
 import { applySavedReviewScoreRule, completeScores, calcExecutionScore } from "./eval-review";
@@ -94,8 +95,9 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
       ? { ...record.sourceRow }
       : Object.fromEntries(HEADERS.map((key, index) => [key, values[index]]));
     // Replace only human columns; retain source context and AI values verbatim.
+    const isMachine = machineColumnMatcher(Object.keys(row));
     for (const header of headers) {
-      if (/AI|机评/i.test(header)) continue;
+      if (isMachine(header)) continue;
       if (header.includes("意图识别")) row[header] = scores.intent ?? "";
       else if (header.includes("准确度")) row[header] = scores.accuracy ?? "";
       else if (header.includes("易懂性")) row[header] = scores.clarity ?? "";
@@ -135,9 +137,10 @@ export function createReviewWorkbook(records: EvalRecord[]): XLSX.WorkBook {
     return headers.map((header) => row[header] ?? "");
   });
   const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const isMachine = machineColumnMatcher(headers);
   const scoreColumns = headers
     .map((header, index) =>
-      !/AI|机评/i.test(header) && /意图识别|准确度|易懂性|后续逻辑|FOX平台关联/.test(header)
+      !isMachine(header) && /意图识别|准确度|易懂性|后续逻辑|FOX平台关联/.test(header)
         ? index
         : -1,
     )

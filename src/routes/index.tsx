@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ListPlus, Search } from "lucide-react";
 import { AnnotationStatusFilter, type AnnotationStatusFilterValue } from "@/components/annotation-status-filter";
+import { ALL_QUESTION_DATES, QuestionDateRangePicker } from "@/components/question-date-range";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AutoSampleDialog } from "@/components/auto-sample-dialog";
 import { AssignQueueDialog } from "@/components/assign-queue-dialog";
+import { UploadReviewButton } from "@/components/upload-review-button";
 import { AnnotationStatusBadge, ConclusionBadge, RelationBadge, SamplingBadge } from "@/components/annotation-badges";
-import { annotationStatus, isQueued, samplingLabels } from "@/lib/eval-sampling";
+import { isQueued, samplingLabels } from "@/lib/eval-sampling";
 import { SessionDetailDialog } from "@/components/session-detail-dialog";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
@@ -74,13 +76,14 @@ function DimensionChart({ title, data, machine = false }: { title: string; data:
 }
 
 function OverviewPage() {
-  const { records, hydrated } = useEvalStore();
+  const { records, hydrated, importRecords } = useEvalStore();
   const { view, relation, session } = Route.useSearch();
   const navigate = Route.useNavigate();
   const comparisonSection = useRef<HTMLElement>(null);
   useEffect(() => {
     if ((view === "comparison" || relation) && hydrated) comparisonSection.current?.scrollIntoView();
   }, [view, relation, hydrated]);
+  const [dateFilter, setDateFilter] = useState(ALL_QUESTION_DATES);
   const [queueFilter, setQueueFilter] = useState<AnnotationStatusFilterValue>("全部");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -96,7 +99,10 @@ function OverviewPage() {
   const machinePassed = records.filter((record) => record.machineConclusion === "通过").length;
   const consistent = reviewed.filter((record) => record.humanConclusion === record.machineConclusion).length;
   const calibration = calibrationStats(records);
-  const visible = filterMachineOverview(records, query, scenario, conclusion).filter((record) => queueFilter === "全部" || annotationStatus(record) === queueFilter);
+  const visible = filterMachineOverview(records, query, scenario, conclusion, {
+    status: queueFilter,
+    dates: dateFilter,
+  });
   const pageCount = Math.max(1, Math.ceil(visible.length / MACHINE_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageStart = (currentPage - 1) * MACHINE_PAGE_SIZE;
@@ -150,12 +156,21 @@ function OverviewPage() {
     </div>
     <section className="min-w-0" aria-label="全量机评明细">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">全量机评明细</h3>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <div className="relative min-w-0 flex-1 sm:w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="搜索问题" placeholder="搜索问题" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} className="pl-8" /></div>
+        <div className="flex items-center gap-3">
+          <h3 className="text-sm font-semibold">全量机评明细</h3>
+          <UploadReviewButton count={records.length} importRecords={importRecords} onAdded={() => setPage(1)} />
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+          <div className="relative min-w-[min(100%,11rem)] flex-1 sm:w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="搜索问题" placeholder="搜索问题" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} className="pl-8" /></div>
           <Select value={scenario} onValueChange={(value) => { setScenario(value); setPage(1); }}><SelectTrigger className="w-36" aria-label="场景筛选"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="全部">全部场景</SelectItem>{stats.scenarios.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
           <Select value={conclusion} onValueChange={(value) => { setConclusion(value); setPage(1); }}><SelectTrigger className="w-32" aria-label="机评结论筛选"><SelectValue>{conclusion === "全部" ? "机评结论" : conclusion}</SelectValue></SelectTrigger><SelectContent><SelectItem value="全部">全部结论</SelectItem><SelectItem value="通过">通过</SelectItem><SelectItem value="不通过">不通过</SelectItem></SelectContent></Select>
           <AnnotationStatusFilter value={queueFilter} onChange={(value) => { setQueueFilter(value); setPage(1); }} includeUnqueued />
+          <QuestionDateRangePicker
+            records={records}
+            range={dateFilter}
+            onChange={(range) => { setDateFilter(range); setPage(1); }}
+            size="default"
+          />
         </div>
       </div>
       <div ref={assignmentToolbar} tabIndex={-1} className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">

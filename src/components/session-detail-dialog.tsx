@@ -18,7 +18,9 @@ import { canAssignAnnotation } from "@/lib/eval-queue";
 import { assigneeName } from "@/lib/eval-operator";
 import { useDemoSession } from "@/components/demo-session";
 import { AssignQueueDialog } from "@/components/assign-queue-dialog";
+import { conversationForTranslation } from "@/lib/conversation-text";
 import { ConversationTranscript } from "@/components/conversation-transcript";
+import { conversationHeaderDate } from "@/lib/conversation-time";
 import { translateConversation } from "@/lib/eval-translation.functions";
 import { useEvalStore } from "@/lib/eval-store";
 import {
@@ -113,6 +115,7 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
 
   if (!record) return null;
 
+  const stationDate = conversationHeaderDate(record);
   const reviewed = !machineOnly && record.reviewStatus === "已复核";
   const placement = datasetPlacement(record);
   const assistantStatus = reviewed ? regressionWorkflow(record)?.status : undefined;
@@ -142,7 +145,6 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
       context={record.translatedContext}
       question={record.translatedQuestion}
       answer={record.translatedAnswer}
-      emptyContext="未提供上下文中文译文"
       emptyQuestion="未提供问题中文译文"
       emptyAnswer="未提供回答中文译文"
     />
@@ -155,12 +157,7 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
       return;
     }
     const id = record.id;
-    const text = record.originalConversation || [
-      record.context ? `同会话前文上下文：\n${record.context}` : "",
-      `用户：\n${record.question}`,
-      record.thinking ? `思考过程与工具链路：\n${record.thinking}` : "",
-      `助手：\n${record.answer}`,
-    ].filter(Boolean).join("\n\n");
+    const text = conversationForTranslation(record);
     setTranslatingId(id);
     setTranslationError("");
     try {
@@ -181,7 +178,7 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl gap-0 overflow-y-auto rounded-xl p-0 sm:max-w-6xl" aria-label={`${machineOnly ? "机评" : "会话"} ${record.seq} 详情`} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader className="min-w-0 border-b border-border px-5 py-4 pr-12 sm:px-6">
-          <DialogDescription className="font-mono text-[11px]">会话 #{record.seq} · {record.date} · {record.country}</DialogDescription>
+          <DialogDescription className="font-mono text-[11px]">会话 #{record.seq}{stationDate && ` · ${stationDate}`} · {record.country}</DialogDescription>
           <DialogTitle ref={detailTitle} tabIndex={-1} className="mt-1 break-words text-left text-xl outline-none">{machineOnly ? `机评详情 · ${record.plantName || `会话 ${record.seq}`}` : record.plantName || `会话 ${record.seq}`}</DialogTitle>
           <div className="flex flex-wrap gap-2 pt-1">
             <Badge variant="secondary">{record.scenario}</Badge>
@@ -231,15 +228,14 @@ export function SessionDetailDialog({ record, onOpenChange, onCloseAutoFocus, ma
 
           <section aria-label="对话记录详情">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold">{language === "中文" ? "对话记录（已翻译）" : "原文对话记录"}</h3>
+              <h3 className="text-sm font-semibold">{language === "中文" ? "历史对话（已翻译）" : "历史对话"}</h3>
               <Button type="button" size="sm" variant="outline" disabled={loading}
                 onClick={() => language === "中文" ? setLanguage("原文") : void showChineseConversation()}>
                 {loading ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Languages className="mr-1.5 h-4 w-4" />}
                 {loading ? "翻译中…" : language === "中文" ? "查看原文" : "一键翻译"}
               </Button>
             </div>
-            {language === "原文" && original}
-            {language === "中文" && chinese}
+            {language === "原文" ? original : chinese}
             {translationError && language === "原文" && <p role="alert" className="mt-3 text-xs text-destructive">{translationError}</p>}
             {language === "原文" && record.thinking && (
               <details className="mt-4 rounded-lg border border-dashed border-border bg-muted/30 p-3">

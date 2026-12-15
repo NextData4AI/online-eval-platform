@@ -60,7 +60,17 @@ function zoneFormatter(zone: string) {
   }
 }
 
-export function conversationClock({ country, sourceRow }: Location, selection = "") {
+// zone.tab is geographical, so the first entry is not always a representative city.
+// These are estimates only when the export does not identify a specific station zone.
+const representativeZones: Record<string, string> = {
+  AU: "Australia/Sydney",
+  BR: "America/Sao_Paulo",
+  CA: "America/Toronto",
+  RU: "Europe/Moscow",
+  UA: "Europe/Kyiv",
+};
+
+export function conversationClock({ country, sourceRow }: Location) {
   // Read retained spreadsheet fields so previously imported records work without a migration.
   const fields = new Map(
     Object.entries(sourceRow ?? {}).map(
@@ -69,37 +79,69 @@ export function conversationClock({ country, sourceRow }: Location, selection = 
     ),
   );
   for (const key of [
-    "用户时区",
-    "usertimezone",
-    "时区",
-    "timezone",
     "电站时区",
+    "电站所在时区",
+    "站点时区",
     "planttimezone",
     "stationtimezone",
+    "sitetimezone",
+    "planttimezoneid",
+    "stationtimezoneid",
+    "sitetimezoneid",
+    "时区",
+    "timezone",
   ]) {
     const zone = fields.get(key);
     if (!zone) continue;
     const format = zoneFormatter(zone);
-    if (format) return { zone, format, choices: [] };
+    if (format) return { zone, format, estimated: false };
   }
   const region = country.trim().toUpperCase();
   const code = countryCodes.get(region) ?? region;
   const zones = countryZones[code] ?? [];
+  const city = (fields.get("电站城市") || fields.get("plantcity") || fields.get("stationcity"))
+    ?.toLowerCase()
+    .replace(/\s+/g, "_");
+  const localZone = zones.find((name) => name.split("/").at(-1)?.toLowerCase() === city);
+  const zone = localZone ?? representativeZones[code] ?? zones[0] ?? "";
   // Berlin and Büsingen observe the same civil time for modern German records.
-  const choices = zones.length > 1 && code !== "DE" ? zones : [];
-  const zone = choices.length ? (choices.includes(selection) ? selection : "") : (zones[0] ?? "");
-  return { zone, format: zoneFormatter(zone), choices };
+  const estimated = !localZone && zones.length > 1 && code !== "DE";
+  return { zone, format: zoneFormatter(zone), estimated };
+}
+
+// Read the retained log column, never a scoring timestamp or a time mentioned in a reply.
+const timeHeader =
+  /^(?:当前问答时间|当前对话时间|对话时间|问答时间|提问时间|conversationtime|questiontime)(?:[(（]((?:UTC|GMT)(?:[+-]\d{1,2}(?::?\d{2})?)?)[)）])?$/i;
+const timestamp =
+  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|(?:UTC|GMT)?\s*[+-]\d{1,2}(?::?\d{2})?|UTC|GMT)?$/i;
+
+export function currentLogStamp({ sourceRow }: Location) {
+  for (const [key, value] of Object.entries(sourceRow ?? {})) {
+    const header = timeHeader.exec(key.replace(/[\s_]/g, ""));
+    if (!header || !value) continue;
+    const raw = value instanceof Date ? value.toISOString() : String(value).trim();
+    const parts = timestamp.exec(raw);
+    if (!parts) continue;
+    const [, year, month, day, hour, minute, second = "00", suffix] = parts;
+    // The dialogue export uses UTC+8 unless the value or the column gives another offset.
+    const offset = (suffix || header[1] || "UTC+8").replace(/\s/g, "").toUpperCase();
+    const zone = /^(Z|UTC|GMT)$/.test(offset) ? "UTC+0" : offset.replace(/^([+-])/, "UTC$1");
+    const date = `${year}-${month!.padStart(2, "0")}-${day!.padStart(2, "0")}`;
+    const stamp = `${date} ${hour!.padStart(2, "0")}:${minute}:${second} ${zone}`;
+    if (parseLogStamp(stamp)) return stamp;
+  }
+  return undefined;
 }
 
 // Only match an offset-qualified timestamp at the start of a transcript marker.
 const logStamp =
-  /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})\s*(?:UTC|GMT)\s*([+-])(\d{1,2})(?::?(\d{2}))?(?=\s*\||\s*$)/i;
+  /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.\d+)?\s*(?:Z|(?:UTC|GMT)?\s*([+-])(\d{1,2})(?::?(\d{2}))?)(?=\s*\||\s*$)/i;
 
-export function localizeLogMeta(meta: string, format: ReturnType<typeof zoneFormatter>) {
+export function parseLogStamp(meta: string) {
   const match = logStamp.exec(meta);
-  if (!match) return meta;
+  if (!match) return;
   const [stamp, date, time, sign, hours, minutes] = match;
-  const offset = offsetMinutes(sign!, hours!, minutes);
+  const offset = sign ? offsetMinutes(sign, hours!, minutes) : 0;
   const iso = `${date}T${time}`;
   const wall = Date.parse(iso + "Z");
   if (
@@ -107,7 +149,20 @@ export function localizeLogMeta(meta: string, format: ReturnType<typeof zoneForm
     !Number.isFinite(wall) ||
     new Date(wall).toISOString().slice(0, 19) !== iso
   )
-    return meta;
-  const display = format ? format(wall - offset * 60000) : stamp + "（原日志时间）";
-  return display + meta.slice(stamp!.length);
+    return;
+  return { stamp, instant: wall - offset * 60000 };
+}
+
+export function localizeLogMeta(meta: string, format: ReturnType<typeof zoneFormatter>) {
+  const parsed = parseLogStamp(meta);
+  if (!parsed) return meta;
+  const display = format ? format(parsed.instant) : parsed.stamp + "（原日志时间）";
+  return display + meta.slice(parsed.stamp.length);
+}
+
+export function conversationHeaderDate(record: Location & Pick<EvalRecord, "date">) {
+  const stamp = currentLogStamp(record);
+  if (!stamp) return record.date;
+  const { format } = conversationClock(record);
+  return format ? localizeLogMeta(stamp, format).slice(0, 10) : undefined;
 }

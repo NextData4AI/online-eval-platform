@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ReviewScoreFields } from "@/components/review-score-fields";
+import { conversationForTranslation } from "@/lib/conversation-text";
 import { ConversationTranscript } from "@/components/conversation-transcript";
 import {
   Select,
@@ -91,7 +92,7 @@ function ReviewWorkbenchPage() {
   const isAdmin = operator.role === "admin";
   const [translatingId, setTranslatingId] = useState("");
   const [translationError, setTranslationError] = useState("");
-  const { records: allRecords, updateRecord } = useEvalStore();
+  const { records: allRecords, updateRecord, importRecords } = useEvalStore();
   const records = allRecords.filter(isQueued);
   const [statusFilter, setStatusFilter] = useState<AnnotationStatusFilterValue>("全部");
   const [annotatorFilter, setAnnotatorFilter] = useState<string | null>(null);
@@ -173,7 +174,12 @@ function ReviewWorkbenchPage() {
       <Card role="region" aria-label="标注队列" className="flex h-[min(70dvh,48rem)] w-full min-h-0 min-w-0 flex-col">
         <CardHeader className="border-b border-border p-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground" aria-live="polite">显示 {filtered.length} 条</p>
+            <div className="flex items-center gap-3">
+              <p className="whitespace-nowrap text-xs text-muted-foreground" aria-live="polite">显示 {filtered.length} 条</p>
+              {isAdmin && allRecords.length > 0 && (
+                <UploadReviewButton count={allRecords.length} importRecords={importRecords} />
+              )}
+            </div>
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <div className="relative min-w-[min(100%,11rem)] flex-1 sm:w-64">
                 <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -228,7 +234,7 @@ function ReviewWorkbenchPage() {
                 {records.length ? <p>没有符合筛选条件的问答</p> : operator.role === "user" ? <p>暂无分配给你的标注任务</p> : (
                   <>
                     <p>{allRecords.length ? "暂无标注任务，可先在总览选取问答并分发。" : "暂无机评记录，请先上传全量机评明细数据。"}</p>
-                    {allRecords.length ? <Button asChild size="sm"><Link to="/">去全量机评明细</Link></Button> : <UploadReviewButton />}
+                    {allRecords.length ? <Button asChild size="sm"><Link to="/">去全量机评明细</Link></Button> : <UploadReviewButton count={0} importRecords={importRecords} />}
                   </>
                 )}
               </div>
@@ -334,12 +340,7 @@ function ReviewWorkbenchPage() {
     setConversationLanguage("中文翻译");
     if (!current || translatingId || current.translatedConversation || (current.translatedQuestion && current.translatedAnswer)) return;
     const id = current.id;
-    const text = current.originalConversation || [
-      current.context ? `同会话前文上下文：\n${current.context}` : "",
-      `用户：\n${current.question}`,
-      current.thinking ? `思考过程与工具链路：\n${current.thinking}` : "",
-      `助手：\n${current.answer}`,
-    ].filter(Boolean).join("\n\n");
+    const text = conversationForTranslation(current);
     setTranslatingId(id);
     setTranslationError("");
     try {
@@ -426,7 +427,7 @@ function ReviewWorkbenchPage() {
             <div className="grid gap-4 lg:h-full lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
               <Card role="region" aria-label="对话详情" className="flex h-[min(68dvh,44rem)] min-h-0 min-w-0 flex-col lg:h-auto">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-                  <span className="text-sm font-semibold">{chinese ? "对话记录（已翻译）" : "原文对话记录"}</span>
+                  <span className="text-sm font-semibold">{chinese ? "历史对话（已翻译）" : "历史对话"}</span>
                   <Button variant="outline" size="sm" disabled={Boolean(translatingId)}
                     onClick={() => chinese ? setConversationLanguage("原文") : void showChineseConversation()}>
                     {translatingId === current.id ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Languages className="mr-1.5 h-4 w-4" />}
@@ -434,18 +435,15 @@ function ReviewWorkbenchPage() {
                   </Button>
                 </div>
                 <CardHeader className="border-b border-border p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-primary">{current.id}</span>
-                      <Badge variant="secondary">{current.scenario}</Badge>
-                      <Badge variant="outline">{formatCountryName(current.country)}</Badge>
-                      {current.isVoice !== "否" && (
-                        <Badge variant="outline" className="gap-1">
-                          <Mic className="h-3 w-3" /> 语音
-                        </Badge>
-                      )}
-                    </div>
-                    <span className="font-mono text-xs text-muted-foreground">{current.date}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-primary">{current.id}</span>
+                    <Badge variant="secondary">{current.scenario}</Badge>
+                    <Badge variant="outline">{formatCountryName(current.country)}</Badge>
+                    {current.isVoice !== "否" && (
+                      <Badge variant="outline" className="gap-1">
+                        <Mic className="h-3 w-3" /> 语音
+                      </Badge>
+                    )}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span>电站：{current.plantName}</span>
@@ -465,7 +463,6 @@ function ReviewWorkbenchPage() {
                       context={shownContext}
                       question={shownQuestion}
                       answer={shownAnswer}
-                      emptyContext={chinese ? "未提供上下文中文译文" : "无前文上下文"}
                       emptyQuestion={chinese ? "未提供问题中文译文" : "未提供用户提问"}
                       emptyAnswer={chinese ? "未提供回答中文译文" : "未提供最终回答"}
                       thinking={

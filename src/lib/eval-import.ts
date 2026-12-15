@@ -1,3 +1,4 @@
+import { machineColumnMatcher } from "./eval-sheet";
 import * as XLSX from "xlsx";
 import {
   calcWeightedScore,
@@ -65,15 +66,6 @@ function findCell(row: Record<string, unknown>, keywords: string[]): unknown {
   return undefined;
 }
 
-function evaluationCell(
-  row: Record<string, unknown>,
-  keywords: string[],
-  machine: boolean,
-): unknown {
-  const entries = Object.entries(row).filter(([key]) => /AI|机评/i.test(key) === machine);
-  return findCell(Object.fromEntries(entries), keywords);
-}
-
 function parseScenario(val: unknown): ScenarioType {
   const s = toStr(val, "");
   const found = VALID_SCENARIOS.find((sc) => s.includes(sc));
@@ -115,11 +107,14 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
     const seq = Number.isFinite(seqRaw) && seqRaw > 0 ? seqRaw : startSeq + records.length;
     const date = formatDateCell(findCell(row, ["对话日期", "日期"]));
 
-    const mIntent = toScore(evaluationCell(row, ["意图识别", "机评-意图", "机评意图"], true)) ?? 0;
-    const mAcc = toScore(evaluationCell(row, ["准确度", "机评-准确", "机评准确"], true)) ?? 0;
-    const mClarity = toScore(evaluationCell(row, ["易懂性", "机评-易懂", "机评易懂"], true)) ?? 0;
-    const mFollow = toScore(evaluationCell(row, ["后续逻辑", "机评-后续", "机评后续"], true)) ?? 0;
-    const mFox = toScore(evaluationCell(row, ["FOX平台关联", "机评-FOX", "机评关联"], true)) ?? 0;
+    const isMachine = machineColumnMatcher(Object.keys(row));
+    const machineRow = Object.fromEntries(Object.entries(row).filter(([key]) => isMachine(key)));
+    const humanRow = Object.fromEntries(Object.entries(row).filter(([key]) => !isMachine(key)));
+    const mIntent = toScore(findCell(machineRow, ["意图识别", "机评-意图", "机评意图"])) ?? 0;
+    const mAcc = toScore(findCell(machineRow, ["准确度", "机评-准确", "机评准确"])) ?? 0;
+    const mClarity = toScore(findCell(machineRow, ["易懂性", "机评-易懂", "机评易懂"])) ?? 0;
+    const mFollow = toScore(findCell(machineRow, ["后续逻辑", "机评-后续", "机评后续"])) ?? 0;
+    const mFox = toScore(findCell(machineRow, ["FOX平台关联", "机评-FOX", "机评关联"])) ?? 0;
 
     const machineScores: FiveDimScores = {
       intent: mIntent,
@@ -128,17 +123,16 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       followup: mFollow,
       foxRelevance: mFox,
     };
-    const importedTotal = evaluationCell(
-      row,
-      ["回答质量AI评分", "机评总分", "机评评分", "加权总分"],
-      true,
+    const importedTotal = findCell(
+      machineRow,
+      ["回答质量AI评分", "回答质量机器评分", "机评总分", "机评评分", "机器总分", "加权总分", "机器评分"],
     );
     const machineTotal =
       importedTotal !== undefined && importedTotal !== "" && Number.isFinite(Number(importedTotal))
         ? Number(importedTotal)
         : calcWeightedScore(machineScores);
     const machineConcRaw = toStr(
-      evaluationCell(row, ["AI评分结论", "机评结论", "评分结论"], true),
+      findCell(machineRow, ["AI评分结论", "机评结论", "评分结论"]),
       "",
     );
     const machineConclusion: EvalConclusion =
@@ -160,13 +154,13 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       ["foxRelevance", "FOX平台关联"],
     ] as const;
     for (const [key, keyword] of humanDimensions) {
-      const score = toScore(evaluationCell(row, [keyword], false));
+      const score = toScore(findCell(humanRow, [keyword]));
       if (score !== undefined) humanScores[key] = score;
     }
-    const humanScoreScale: 4 | 5 = Number(row["人工评分满分"]) === 4 || Object.keys(row).some((key) => !/AI|机评/.test(key) && /0[—–-]4/.test(key)) ? 4 : 5;
+    const humanScoreScale: 4 | 5 = Number(row["人工评分满分"]) === 4 || Object.keys(humanRow).some((key) => /0[—–-]4/.test(key)) ? 4 : 5;
     const executionScores: Partial<ExecutionScores> = {};
     for (const dim of EXECUTION_META) {
-      const value = evaluationCell(row, [`执行-${dim.label}`, `执行质量-${dim.label}`, dim.label], false);
+      const value = findCell(humanRow, [`执行-${dim.label}`, `执行质量-${dim.label}`, dim.label]);
       if (value === "不适用" || value === "待核验") executionScores[dim.key] = value;
       else {
         const score = toScore(value);
@@ -177,10 +171,10 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
     const executionComplete = !hasExecution || EXECUTION_META.every(({ key }) => executionScores[key] !== undefined && executionScores[key] !== "待核验");
     const executionTotal = calcExecutionScore(executionScores, humanScoreScale);
     const complete = completeScores(humanScores, humanScoreScale);
-    const humanConcRaw = toStr(evaluationCell(row, ["人工评分结论"], false), "");
+    const humanConcRaw = toStr(findCell(humanRow, ["人工评分结论"]), "");
     const humanConclusion =
       humanConcRaw === "通过" || humanConcRaw === "不通过" ? humanConcRaw : "";
-    const humanFailReason = toStr(evaluationCell(row, ["不通过原因", "不通过理由"], false), "");
+    const humanFailReason = toStr(findCell(humanRow, ["不通过原因", "不通过理由"]), "");
     const reviewed = Boolean(
       complete && executionComplete && humanConclusion && (humanConclusion !== "不通过" || humanFailReason),
     );
@@ -225,7 +219,7 @@ export async function parseReviewFile(file: File, startSeq = 1): Promise<EvalRec
       machineTotal,
       machineConclusion,
       machineFailReason: toStr(
-        evaluationCell(row, ["AI不通过原因", "机评不通过原因", "不通过原因", "不通过理由"], true),
+        findCell(machineRow, ["AI不通过原因", "机评不通过原因", "不通过原因", "不通过理由"]),
         "",
       ),
       sourceRow: row,
