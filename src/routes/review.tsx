@@ -268,10 +268,10 @@ function ReviewWorkbenchPage() {
                   <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                     <span className="flex min-w-0 items-center gap-1"><span className="truncate">{item.scenario}</span>{item.reviewStatus === "已复核" && <RelationBadge relation={recordRelation(item)} />}</span>
                     <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-                      {item.userFeedback === "点踩" && (
+                      {item.reviewStatus === "已复核" && item.userFeedback === "点踩" && (
                         <ThumbsDown className="h-3 w-3 text-destructive" />
                       )}
-                      {item.userFeedback === "点赞" && (
+                      {item.reviewStatus === "已复核" && item.userFeedback === "点赞" && (
                         <ThumbsUp className="h-3 w-3 text-success" />
                       )}
                       {operator.role === "admin" && (
@@ -450,7 +450,6 @@ function ReviewWorkbenchPage() {
                     <span>
                       工具：{current.toolName} ({current.toolSuccess})
                     </span>
-                    <span>用户反馈：{current.userFeedback}</span>
                   </div>
                 </CardHeader>
                 <ScrollArea className="min-h-0 flex-1 p-4">
