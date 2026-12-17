@@ -426,13 +426,6 @@ function ReviewWorkbenchPage() {
           <div className="min-h-0 overflow-y-auto p-3 sm:p-4">
             <div className="grid gap-4 lg:h-full lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
               <Card role="region" aria-label="对话详情" className="flex h-[min(68dvh,44rem)] min-h-0 min-w-0 flex-col lg:h-auto">
-                <div className="flex justify-end border-b border-border px-4 py-3">
-                  <Button variant="outline" size="sm" disabled={Boolean(translatingId)}
-                    onClick={() => chinese ? setConversationLanguage("原文") : void showChineseConversation()}>
-                    {translatingId === current.id ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Languages className="mr-1.5 h-4 w-4" />}
-                    {translatingId === current.id ? "翻译中…" : chinese ? "查看原文" : "一键翻译"}
-                  </Button>
-                </div>
                 <CardHeader className="border-b border-border p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs font-semibold text-primary">{current.id}</span>
@@ -444,11 +437,16 @@ function ReviewWorkbenchPage() {
                       </Badge>
                     )}
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <span>电站：{current.plantName}</span>
-                    <span>
-                      工具：{current.toolName} ({current.toolSuccess})
-                    </span>
+                  <div className="mt-2 flex items-center gap-4">
+                    <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                      <span>电站：{current.plantName}</span>
+                      <span>工具：{current.toolName} ({current.toolSuccess})</span>
+                    </div>
+                    <Button variant="outline" size="sm" className="ml-auto shrink-0" disabled={Boolean(translatingId)}
+                      onClick={() => chinese ? setConversationLanguage("原文") : void showChineseConversation()}>
+                      {translatingId === current.id ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Languages className="mr-1.5 h-4 w-4" />}
+                      {translatingId === current.id ? "翻译中…" : chinese ? "查看原文" : "一键翻译"}
+                    </Button>
                   </div>
                 </CardHeader>
                 <ScrollArea className="min-h-0 flex-1 p-4">
