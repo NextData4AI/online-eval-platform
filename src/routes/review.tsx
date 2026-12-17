@@ -426,8 +426,7 @@ function ReviewWorkbenchPage() {
           <div className="min-h-0 overflow-y-auto p-3 sm:p-4">
             <div className="grid gap-4 lg:h-full lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
               <Card role="region" aria-label="对话详情" className="flex h-[min(68dvh,44rem)] min-h-0 min-w-0 flex-col lg:h-auto">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-                  <span className="text-sm font-semibold">{chinese ? "历史对话（已翻译）" : "历史对话"}</span>
+                <div className="flex justify-end border-b border-border px-4 py-3">
                   <Button variant="outline" size="sm" disabled={Boolean(translatingId)}
                     onClick={() => chinese ? setConversationLanguage("原文") : void showChineseConversation()}>
                     {translatingId === current.id ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Languages className="mr-1.5 h-4 w-4" />}
